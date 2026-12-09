@@ -14,13 +14,29 @@ publican derivados con atribución (docs/plan-escala-conmebol.md).
 from __future__ import annotations
 
 import re
+import unicodedata
 import zlib
+from datetime import datetime
 from typing import Any, Literal
 
-from sources.lnb import MatchData, ParseError, PbpEvent, PeriodScore, PlayerLine, Shot, TeamBox
+from bs4 import BeautifulSoup
+
+from sources.http_client import PoliteClient
+from sources.lnb import FixtureGame, MatchData, ParseError, PbpEvent, PeriodScore, PlayerLine, Shot, TeamBox
 
 SOURCE = "fiba_livestats"
 BASE_URL = "https://fibalivestats.dcd.shared.geniussports.com"
+HOSTED_URL = "https://hosted.dcd.shared.geniussports.com"
+
+# Liga -> (organización en Genius Sports, nombre de la competición de cada temporada). La temporada en
+# curso es la competición de id más alto cuyo nombre encaja: no hay que tocar el código cada año.
+# Chile (fdbch) no tiene todavía una «LNB 2026»: la 2025 figura con el nombre del sponsor.
+LEAGUES = {
+    "lub": ("fubb", re.compile(r"^(LUB \d\d/\d\d|Liga Uruguaya de Basquetbol \d{4}/\d{4})$")),
+    "spb": ("spb", re.compile(r"^SPB ?\d{4}$")),
+}
+_MONTHS = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9,
+           "sept": 9, "oct": 10, "nov": 11, "dic": 12}  # fmt: skip
 
 # (actionType, éxito) -> tipo de jugada de la LNB. Lo que no está acá va como ACTIONTYPE-SUBTYPE.
 _EVENTS = {
@@ -226,3 +242,65 @@ def parse_match(payload: object) -> MatchData:
         )
     except (KeyError, TypeError, ValueError) as exc:  # ValueError incluye ValidationError
         raise ParseError(f"partido de FIBA LiveStats con forma inesperada: {exc!r}") from exc
+
+
+# --- Fixture (páginas públicas de la competición) ------------------------------------------------
+
+
+def current_competition(html: str, league: str) -> int:
+    """Id de la competición de la temporada en curso, del desplegable de la página de fixture."""
+    pattern = LEAGUES[league][1]
+    ids = [int(cid) for cid, name in re.findall(r'competition/(\d+)/schedule"\s*>([^<]+)<', html)
+           if pattern.match(name.strip())]  # fmt: skip
+    if not ids:
+        raise ParseError(f"{league}: sin competición en el fixture")
+    return max(ids)
+
+
+def _played_at(text: str) -> datetime:
+    match = re.search(r"(\d{1,2}) (\w+)\.? (\d{4}) (\d{1,2}):(\d{2})", text)
+    if not match or match.group(2).lower() not in _MONTHS:
+        raise ParseError(f"fixture: fecha ilegible {text!r}")
+    day, month, year, hour, minute = match.groups()
+    return datetime(int(year), _MONTHS[month.lower()], int(day), int(hour), int(minute))
+
+
+def parse_schedule(html: str, league: str) -> list[FixtureGame]:
+    """Los partidos terminados de una competición (los que no terminaron no tienen box score final)."""
+    games = []
+    for row in BeautifulSoup(html, "html.parser").select("div.match-wrap.STATUS_COMPLETE"):
+        game_id = str(row.get("id", "")).removeprefix("extfix_")
+        names = [n.get_text(strip=True) for n in row.select(".team-name-full")]
+        scores = [s.get_text(strip=True) for s in row.select(".fake-cell")]
+        when = row.select_one(".match-time span")
+        if not game_id.isdigit() or len(names) != 2 or len(scores) < 2 or when is None:
+            raise ParseError(f"fixture: fila ilegible {game_id!r}")
+        home, away = names
+        games.append(
+            FixtureGame(
+                source_game_id=f"fls-{game_id}", played_at=_played_at(when.get_text(" ", strip=True)),
+                home_name=home, away_name=away,
+                home_team_id=int(stable_id(home)), away_team_id=int(stable_id(away)),  # como en _team
+                home_route=_route(home), away_route=_route(away),
+                home_points=int(scores[0]), away_points=int(scores[1]), league=league,
+            )
+        )  # fmt: skip
+    return sorted(games, key=lambda g: g.played_at)
+
+
+def _route(name: str) -> str:
+    plain = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "equipo"
+
+
+def fetch_schedule(client: PoliteClient, league: str) -> list[FixtureGame]:
+    """Partidos terminados de la temporada en curso de la liga (toda la competición, sin ventana)."""
+    org = LEAGUES[league][0]
+    index = client.get(f"{HOSTED_URL}/{org}/es/schedule", use_cache=False)
+    if index.status != 200:
+        raise ParseError(f"fixture {league}: HTTP {index.status}")
+    competition = current_competition(index.text(), league)
+    page = client.get(f"{HOSTED_URL}/{org}/es/competition/{competition}/schedule", use_cache=False)
+    if page.status != 200:
+        raise ParseError(f"fixture {league}: HTTP {page.status}")
+    return parse_schedule(page.text(), league)

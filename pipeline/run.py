@@ -26,7 +26,7 @@ from pathlib import Path
 
 from pipeline import season
 from pipeline.pbp import validate
-from sources import lnb, wikipedia
+from sources import fiba_livestats, lnb, wikipedia
 from sources.http_client import PoliteClient
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -121,8 +121,16 @@ def run(
                               "play_by_play_event")
     }  # fmt: skip
     published, quarantined, failed, hashes = [], [], [], []
-    with PoliteClient(source=lnb.SOURCE) as client:
-        played = [g for g in lnb.fetch_fixture(client, start, end, league) if g.is_played]
+    fls = league in fiba_livestats.LEAGUES  # Uruguay, Venezuela: FIBA LiveStats, toda la temporada
+    if fls:
+        summary["source"] = fiba_livestats.SOURCE
+    with PoliteClient(source=fiba_livestats.SOURCE if fls else lnb.SOURCE) as client:
+        fixture = (
+            fiba_livestats.fetch_schedule(client, league)
+            if fls
+            else lnb.fetch_fixture(client, start, end, league)
+        )
+        played = [g for g in fixture if g.is_played]
         # Resultados de toda la liga: alimentan tabla, pitagórico, Elo y SRS sin pedir más páginas.
         tables["league_result"] = [
             {
@@ -141,8 +149,15 @@ def run(
         for game in games:
             label = f"{game.played_at.date()} {game.home_route}-vs-{game.away_route}"
             try:
-                result = client.get(game.url, use_cache=not force)
-                match = lnb.parse_match(result.text())
+                if fls:
+                    result = client.get(fiba_livestats.data_url(game.source_game_id.removeprefix("fls-")),
+                                        use_cache=not force)  # fmt: skip
+                    if result.status != 200:
+                        raise lnb.ParseError(f"HTTP {result.status}")
+                    match = fiba_livestats.parse_match(result.json())
+                else:
+                    result = client.get(game.url, use_cache=not force)
+                    match = lnb.parse_match(result.text())
                 hashes.append(result.sha256)
             except lnb.ParseError as exc:
                 # La página entera no se pudo leer: nada de este partido se carga.
@@ -238,8 +253,8 @@ def main() -> None:
         "--liga", action="store_true", help="todos los partidos de la liga, no solo los de Boca"
     )
     parser.add_argument(
-        "--delegacion", choices=sorted(lnb.LEAGUES), default="laliga",
-        help="categoría del sitio de la LNB (laliga: Liga Nacional; laligaargentina: Liga Argentina)",
+        "--delegacion", choices=sorted({*lnb.LEAGUES, *fiba_livestats.LEAGUES}), default="laliga",
+        help="laliga: Liga Nacional; laligaargentina: Liga Argentina; lub: Uruguay; spb: Venezuela",
     )  # fmt: skip
     args = parser.parse_args()
     summary = run(start=args.desde, end=args.hasta, force=args.force, whole_league=args.liga,

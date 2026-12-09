@@ -56,12 +56,23 @@ class League:
     name: str
     source: str
     folder: Path
+    calendar_year: bool = False  # temporada de enero a diciembre (Venezuela), no de septiembre a junio
 
 
 LEAGUES = [
     League("laliga", "ARG", "arg-liga-nacional", "Liga Nacional", "lnb", PROCESSED),
     League(
         "laligaargentina", "ARG", "arg-liga-argentina", "Liga Argentina", "lnb", PROCESSED / "laligaargentina"
+    ),
+    League("lub", "URU", "uru-liga-uruguaya", "Liga Uruguaya", "fiba_livestats", PROCESSED / "lub"),
+    League(
+        "spb",
+        "VEN",
+        "ven-superliga",
+        "Superliga Profesional",
+        "fiba_livestats",
+        PROCESSED / "spb",
+        calendar_year=True,
     ),
 ]
 
@@ -111,13 +122,11 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
 
 
-def season_of(played_at: str) -> int:
-    """Año en que empieza la temporada: la LNB va de septiembre a junio (2026-27 -> 2026).
-
-    shortcut: las ligas de año calendario (Chile, Venezuela) necesitan su propio corte al sumarlas.
-    """
+def season_of(played_at: str, calendar_year: bool = False) -> int:
+    """Año en que empieza la temporada: la LNB va de septiembre a junio (2026-27 -> 2026); las ligas de
+    año calendario (Venezuela), el año del partido."""
     when = datetime.fromisoformat(played_at)
-    return when.year if when.month >= 7 else when.year - 1
+    return when.year if calendar_year or when.month >= 7 else when.year - 1
 
 
 def _value(text: str) -> Any:
@@ -290,8 +299,13 @@ def write_file(path: Path, rows: list[dict[str, Any]], table: Table, sources: li
 def league_tables(league: League) -> dict[int, dict[str, list[dict[str, Any]]]]:
     """Las tablas de una liga, por temporada. Sin datos procesados, vacío."""
     raw = {name: read_csv(league.folder / f"{name}.csv") for name in (*RAW_TABLES, "league_result")}
-    season_by_game = {g["source_game_id"]: season_of(str(g["played_at"])) for g in raw["league_result"]}
-    season_by_game |= {g["source_game_id"]: season_of(str(g["played_at"])) for g in raw["game"]}
+    season_by_game = {
+        g["source_game_id"]: season_of(str(g["played_at"]), league.calendar_year)
+        for g in raw["league_result"]
+    }
+    season_by_game |= {
+        g["source_game_id"]: season_of(str(g["played_at"]), league.calendar_year) for g in raw["game"]
+    }
     out: dict[int, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for name, rows in raw.items():
         for row in rows:

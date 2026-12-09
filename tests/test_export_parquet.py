@@ -130,3 +130,10 @@ def test_percentil_nulo_con_pocos_minutos(tmp_path: Path) -> None:
 
 def test_percentil_con_empates() -> None:
     assert ep.percentile([1.0, 2.0, 2.0, 3.0], 2.0) == 50.0
+
+
+def test_temporada_de_ano_calendario() -> None:
+    from pipeline.export_parquet import season_of
+
+    assert season_of("2026-03-07T18:00:00", calendar_year=True) == 2026
+    assert season_of("2026-03-07T18:00:00") == 2025

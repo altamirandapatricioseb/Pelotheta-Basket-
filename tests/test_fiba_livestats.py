@@ -90,3 +90,28 @@ def test_id_estable_por_equipo_y_nombre() -> None:
 def test_forma_inesperada_es_parse_error() -> None:
     with pytest.raises(ParseError):
         fiba_livestats.parse_match({"tm": {"1": {}}})
+
+
+_SCHEDULE = """
+<select>
+<option value = "https://x/fubb/es/competition/42104/schedule" >Liga Uruguaya de Basquetbol 2025/2026</option>
+<option value = "https://x/fubb/es/competition/48785/schedule" >LUB 26/27</option>
+<option value = "https://x/fubb/es/competition/50123/schedule" >Amistosos LUB 2026</option></select>
+<div class="match-wrap STATUS_COMPLETE" id = "extfix_2919647">
+  <div class="match-time"><h6>Fecha / Hora: </h6><span>21 oct. 2026 19:15</span></div>
+  <span class="team-name-full">LARRAÑAGA</span><div class="fake-cell">78</div>
+  <span class="team-name-full">BIGUA</span><div class="fake-cell">80</div>
+</div>
+<div class="match-wrap STATUS_SCHEDULED" id = "extfix_2919648">
+  <div class="match-time"><span>1 dic. 2026 20:00</span></div>
+</div>
+"""
+
+
+def test_fixture_toma_la_temporada_en_curso_y_solo_lo_terminado() -> None:
+    assert fiba_livestats.current_competition(_SCHEDULE, "lub") == 48785  # no los amistosos
+    (game,) = fiba_livestats.parse_schedule(_SCHEDULE, "lub")
+    assert game.source_game_id == "fls-2919647"
+    assert (game.played_at.month, game.played_at.day, game.home_route) == (10, 21, "larranaga")
+    assert (game.home_points, game.away_points, game.league) == (78, 80, "lub")
+    assert game.home_team_id == int(fiba_livestats.stable_id("LARRAÑAGA"))  # el mismo id que el box score

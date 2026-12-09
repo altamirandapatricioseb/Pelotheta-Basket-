@@ -21,9 +21,9 @@ No hace falta crear ninguna cuenta. Se usan las del fútbol:
 | Argentina | Liga Nacional | laliganacional.com.ar (fixture JSON y página del partido) | Box score, tiros, play-by-play | Hecho |
 | Argentina | Liga Argentina | La misma, delegación `laligaargentina` | Igual | Hecho |
 | Argentina | Liga Federal (CABB) | Sin fuente con estadísticas | — | Sin cubrir |
-| Uruguay | Liga Uruguaya | FIBA LiveStats (`fibalivestats.dcd.shared.geniussports.com`) | Box score, tiros, play-by-play | Adaptador hecho y validado con un partido real; falta descubrir los ids de partido |
-| Venezuela | SPB | FIBA LiveStats | Igual | Falta descubrir los ids |
-| Chile | LNB Chile | FIBA LiveStats | Igual | Falta descubrir los ids |
+| Uruguay | Liga Uruguaya (LUB) | FIBA LiveStats; fixture en `hosted.dcd.shared.geniussports.com/fubb` | Box score, tiros, play-by-play | Hecho (`--delegacion lub`) |
+| Venezuela | Superliga Profesional (SPB) | FIBA LiveStats; fixture en `hosted.dcd.shared.geniussports.com/spb` | Igual | Hecho (`--delegacion spb`, temporada de año calendario) |
+| Chile | LNB Chile | FIBA LiveStats; fixture en `hosted.dcd.shared.geniussports.com/fdbch` | Igual | Pendiente: no hay todavía una «LNB 2026» (la 2025 figura con el nombre del sponsor) |
 | Brasil | NBB | lnb.com.br | Por investigar | Pendiente |
 | Paraguay, Colombia, Ecuador, Perú, Bolivia | — | Por investigar | — | Pendiente |
 
@@ -34,7 +34,7 @@ Fuera de alcance por sus términos: Sofascore y FIBA.basketball (no se redistrib
 1. **Fuentes** (hecho): `sources/lnb.py` toma `--delegacion` (Liga Nacional o Liga Argentina) y `sources/fiba_livestats.py` convierte un partido de FIBA LiveStats al mismo `MatchData` de la LNB.
 2. **Parquet** (hecho): `pipeline/export_parquet.py`, formato en `docs/formato-parquet.md`. Una temporada de la Liga Nacional (hasta el 2-dic) pesa 49 KB públicos y 260 KB privados: toda la Conmebol entra con holgura en los 100 GB privados de Hugging Face.
 3. **Automatización** (hecho): `export.yml` (todas las noches), `quota.yml` (lunes, aviso al 80 %) y `archive.yml` (2 de agosto, respaldo de la temporada que cerró).
-4. **Ligas de FIBA LiveStats** (pendiente): descubrir los ids de partido por liga y sumar Uruguay, Venezuela y Chile a `LEAGUES` del exportador.
+4. **Ligas de FIBA LiveStats** (Uruguay y Venezuela hechas): el fixture público de Genius Sports da los ids; la temporada en curso es la competición de id más alto cuyo nombre encaja (`sources/fiba_livestats.LEAGUES`). Falta Chile.
 5. **Web por club** (pendiente): que cada interfaz de Boca exista para cada club leyendo el Parquet público; los faltantes se ven vacíos, nunca 0.
 6. **Historia** (pendiente): temporadas pasadas, liga por liga.
 

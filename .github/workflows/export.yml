@@ -40,6 +40,12 @@ jobs:
       - name: Liga Argentina
         continue-on-error: true
         run: uv run python -m pipeline.run --delegacion laligaargentina
+      - name: Liga Uruguaya
+        continue-on-error: true
+        run: uv run python -m pipeline.run --delegacion lub
+      - name: Superliga de Venezuela
+        continue-on-error: true
+        run: uv run python -m pipeline.run --delegacion spb
       - name: Exportar y subir
         run: uv run python -m pipeline.export_parquet --out "$RUNNER_TEMP/parquet" --push
         env:

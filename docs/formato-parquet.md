@@ -13,7 +13,7 @@ privado/                      → solo al dataset privado (pelotheta/pelotheta-b
   (misma estructura)          box score, tiros y play-by-play (capturados por Genius Sports)
 ```
 
-- `<uid>`: `arg-liga-nacional`, `arg-liga-argentina`. `<año>` es el año en que empieza la temporada (2026-27 → `temporada=2026`).
+- `<uid>`: `arg-liga-nacional`, `arg-liga-argentina`, `uru-liga-uruguaya` (`pais=URU`), `ven-superliga` (`pais=VEN`). `<año>` es el año en que empieza la temporada (2026-27 → `temporada=2026`); en Venezuela, que juega de marzo a julio, es el año del partido.
 - Compresión zstd nivel 9. Los faltantes son `null`, nunca `0`. `coverage.parquet` dice qué hay por liga, temporada y tabla.
 - Cada archivo lleva en sus metadatos `schema_version`, `tabla`, `licencia` y `fuentes`.
 
@@ -35,5 +35,6 @@ Una tabla nueva sin declarar en `TABLES` no se exporta: hay que agregarla y deci
 | `schema_version` | Fecha | Cambio |
 |---|---|---|
 | 1 | 9-dic-2026 | Primera versión: Liga Nacional y Liga Argentina, partición por liga y temporada |
+| 1 | 9-dic-2026 | Ligas nuevas (compatible): Uruguay y Venezuela, de FIBA LiveStats. Sus `source_game_id` son `fls-<id>` y los ids de equipo y jugador salen del nombre (el JSON no trae ids globales) |
 
 Regla: agregar una columna o una tabla es compatible y no cambia la versión. Renombrar, quitar o cambiar el tipo de una columna, o cambiar la partición, sube `SCHEMA_VERSION` y suma una fila acá. Una migración reescribe particiones enteras; nunca edita archivos en el lugar.
