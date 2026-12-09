@@ -1,0 +1,92 @@
+"""Pruebas del adaptador de FIBA LiveStats con un JSON sintético de la misma forma que el real.
+
+Partido mínimo: cinco por lado juegan los 40 minutos. Q1 09:30 L1 triple (3-0); Q1 08:00 V1 doble (3-2).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from pipeline.pbp import validate
+from sources import fiba_livestats
+from sources.lnb import ParseError
+
+
+def _player(first: str, pts: int = 0, fg2: int = 0, fg3: int = 0, pm: int = 0) -> dict[str, Any]:
+    return {
+        "firstName": first, "familyName": "TEST", "shirtNumber": "7", "starter": 1, "sMinutes": "40:00",
+        "sPoints": pts, "sTwoPointersMade": fg2, "sTwoPointersAttempted": fg2, "sThreePointersMade": fg3,
+        "sThreePointersAttempted": fg3, "sPlusMinusPoints": pm, "eff_1": pts,
+    }  # fmt: skip
+
+
+def _team(name: str, scorer: dict[str, Any], pm: int, q1: int) -> dict[str, Any]:
+    players = {"1": scorer, **{str(n): _player(f"P{n}", pm=pm) for n in range(2, 6)}}
+    pts = scorer["sPoints"]
+    return {
+        "name": name, "coach": "DT", "score": pts,
+        "p1_score": q1, "p2_score": 0, "p3_score": 0, "p4_score": 0,
+        "pl": players, "tot_sPoints": pts, "tot_sTwoPointersMade": scorer["sTwoPointersMade"],
+        "tot_sTwoPointersAttempted": scorer["sTwoPointersAttempted"],
+        "tot_sThreePointersMade": scorer["sThreePointersMade"],
+        "tot_sThreePointersAttempted": scorer["sThreePointersAttempted"], "tot_eff_1": pts,
+        "shot": [{"x": 50.0, "y": 20.0, "r": 1, "per": 1, "pno": 1,
+                  "actionType": "3pt" if scorer["sThreePointersMade"] else "2pt"}],
+    }  # fmt: skip
+
+
+def _event(period: int, gt: str, tno: int, pno: int, action: str, sub: str = "", s1: int = 0, s2: int = 0,
+           success: int = 1) -> dict[str, Any]:  # fmt: skip
+    return {"period": period, "gt": gt, "tno": tno, "pno": pno, "actionType": action, "subType": sub,
+            "success": success, "s1": s1, "s2": s2}  # fmt: skip
+
+
+def payload() -> dict[str, Any]:
+    chronological = [
+        *(_event(1, "10:00", tno, pno, "substitution", "in") for tno in (1, 2) for pno in range(1, 6)),
+        _event(1, "10:00", 0, 0, "game", "start"),
+        _event(1, "09:30", 1, 1, "3pt", s1=3),
+        _event(1, "08:00", 2, 1, "2pt", "jumpshot", s1=3, s2=2),
+        _event(1, "00:00", 0, 0, "period", "end", s1=3, s2=2),
+        *(
+            e
+            for p in (2, 3)
+            for e in (
+                _event(p, "10:00", 0, 0, "period", "start", 3, 2),
+                _event(p, "00:00", 0, 0, "period", "end", 3, 2),
+            )
+        ),
+        _event(4, "10:00", 0, 0, "period", "start", 3, 2),
+        _event(4, "00:00", 0, 0, "game", "end", 3, 2),  # el último período no trae «period end»
+    ]
+    return {
+        "periodLengthREGULAR": 10,
+        "tm": {
+            "1": _team("LOCAL", _player("L1", pts=3, fg3=1, pm=1), pm=1, q1=3),
+            "2": _team("VISITA", _player("V1", pts=2, fg2=1, pm=-1), pm=-1, q1=2),
+        },
+        "pbp": list(reversed(chronological)),  # el JSON real lista de la más nueva a la más vieja
+    }
+
+
+def test_parsea_y_el_play_by_play_cierra_con_el_box_score() -> None:
+    match = fiba_livestats.parse_match(payload())
+    assert (match.home.name, match.home.totals.pts, match.away.totals.pts) == ("LOCAL", 3, 2)
+    assert match.home.totals.seconds == 2400  # la duración del partido, como la fila «Totales» de la LNB
+    assert [p.home_points for p in match.periods] == [3, 0, 0, 0]
+    assert {s.shot_value for s in match.shots} == {2, 3}
+    check = validate(match)
+    assert check.critical == [] and check.fouls == []
+
+
+def test_id_estable_por_equipo_y_nombre() -> None:
+    a = fiba_livestats.parse_match(payload()).home.players[0].source_player_id
+    b = fiba_livestats.parse_match(payload()).home.players[0].source_player_id
+    assert a == b == fiba_livestats.stable_id("LOCAL", "L1 TEST")
+
+
+def test_forma_inesperada_es_parse_error() -> None:
+    with pytest.raises(ParseError):
+        fiba_livestats.parse_match({"tm": {"1": {}}})

@@ -41,9 +41,14 @@ STAT_FIELDS = [
 ]  # fmt: skip
 
 
-def _write_csv(name: str, rows: list[dict[str, object]]) -> None:
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    path = PROCESSED_DIR / f"{name}.csv"
+def processed_dir(league: str) -> Path:
+    """La Liga Nacional queda en data/processed (la lee todo el sistema de Boca); las demás en su carpeta."""
+    return PROCESSED_DIR if league == "laliga" else PROCESSED_DIR / league
+
+
+def _write_csv(name: str, rows: list[dict[str, object]], out_dir: Path = PROCESSED_DIR) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{name}.csv"
     if not rows:
         path.write_text("", encoding="utf-8")
         return
@@ -98,7 +103,10 @@ def collect(game: lnb.FixtureGame, match: lnb.MatchData, tables: dict[str, list[
             tables["play_by_play_event"].append({"source_game_id": gid, **event.model_dump()})
 
 
-def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str, object]:
+def run(
+    *, start: date, end: date, force: bool, whole_league: bool, league: str = "laliga"
+) -> dict[str, object]:
+    whole_league = whole_league or league != "laliga"  # Boca solo juega la Liga Nacional
     started = time.monotonic()
     summary: dict[str, object] = {
         "run_id": str(uuid.uuid4()),
@@ -106,6 +114,7 @@ def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str,
         "source": lnb.SOURCE,
         "window": [start.isoformat(), end.isoformat()],
         "scope": "liga" if whole_league else "boca",
+        "league": league,
     }
     tables: dict[str, list[dict[str, object]]] = {
         name: [] for name in ("game", "game_period_score", "team_game_stats", "player_game_stats", "shot",
@@ -113,7 +122,7 @@ def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str,
     }  # fmt: skip
     published, quarantined, failed, hashes = [], [], [], []
     with PoliteClient(source=lnb.SOURCE) as client:
-        played = [g for g in lnb.fetch_fixture(client, start, end) if g.is_played]
+        played = [g for g in lnb.fetch_fixture(client, start, end, league) if g.is_played]
         # Resultados de toda la liga: alimentan tabla, pitagórico, Elo y SRS sin pedir más páginas.
         tables["league_result"] = [
             {
@@ -169,6 +178,8 @@ def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str,
         str(r["source_player_id"]) for r in tables["player_game_stats"] if r["team_id"] == lnb.BOCA_TEAM_ID
     }
     tables["player_bio"] = []
+    if league != "laliga":
+        boca_ids = []  # la ficha del jugador y el plantel de Wikipedia son de la Liga Nacional
     with PoliteClient(source=lnb.SOURCE) as client:
         for pid in boca_ids:
             try:
@@ -180,16 +191,20 @@ def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str,
 
     # Plantel con posición, edad, altura y peso (Wikipedia, API oficial). Si falla, se sigue sin él.
     try:
+        if league != "laliga":
+            raise LookupError("sin plantel de Wikipedia fuera de la Liga Nacional")
         with PoliteClient(source=wikipedia.SOURCE) as wiki:
             roster, roster_sha = wikipedia.fetch_roster(wiki)
         tables["roster"] = [r.model_dump(mode="json") for r in roster]
         hashes.append(roster_sha)
+    except LookupError:
+        tables["roster"] = []
     except Exception as exc:
         failed.append({"game": "wikipedia: plantel", "reason": f"{type(exc).__name__}: {exc}"[:300]})
         tables["roster"] = []
 
     for name, rows in tables.items():
-        _write_csv(name, rows)
+        _write_csv(name, rows, processed_dir(league))
     summary.update(
         {
             "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -203,6 +218,11 @@ def run(*, start: date, end: date, force: bool, whole_league: bool) -> dict[str,
             "status": "error" if failed and not tables["game"] else ("parcial" if failed else "ok"),
         }
     )
+    if league != "laliga":
+        (processed_dir(league) / "last_run.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2)
+        )
+        return summary
     LAST_RUN_PATH.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return summary
 
@@ -217,9 +237,15 @@ def main() -> None:
     parser.add_argument(
         "--liga", action="store_true", help="todos los partidos de la liga, no solo los de Boca"
     )
+    parser.add_argument(
+        "--delegacion", choices=sorted(lnb.LEAGUES), default="laliga",
+        help="categoría del sitio de la LNB (laliga: Liga Nacional; laligaargentina: Liga Argentina)",
+    )  # fmt: skip
     args = parser.parse_args()
-    summary = run(start=args.desde, end=args.hasta, force=args.force, whole_league=args.liga)
-    season.main()  # tablas de temporada (etapa 4) sobre lo que se acaba de procesar
+    summary = run(start=args.desde, end=args.hasta, force=args.force, whole_league=args.liga,
+                  league=args.delegacion)  # fmt: skip
+    if args.delegacion == "laliga":
+        season.main()  # tablas de temporada (etapa 4) sobre lo que se acaba de procesar
     print(json.dumps({k: summary[k] for k in ("status", "games_loaded", "pbp_quarantined", "failed", "rows")},
                      ensure_ascii=False, indent=2))  # fmt: skip
 

@@ -29,6 +29,10 @@ ARGENTINA_TZ = timezone(timedelta(hours=-3))  # Argentina no usa horario de vera
 
 # Duración de cada período en segundos: 10 minutos los cuartos, 5 los suplementarios (FIBA).
 QUARTER_S = 600
+
+# Delegaciones del mismo sitio (misma API de fixture y misma página de partido): la primera y la
+# segunda categoría. Verificado el 9-dic-2026 (`/api/fixture/<delegación>`).
+LEAGUES = {"laliga": "Liga Nacional", "laligaargentina": "Liga Argentina"}
 OVERTIME_S = 300
 
 
@@ -50,6 +54,7 @@ class FixtureGame(BaseModel):
     away_route: str = Field(pattern=r"^[a-z0-9-]+$")
     home_points: int | None = Field(default=None, ge=0, le=250)
     away_points: int | None = Field(default=None, ge=0, le=250)
+    league: str = "laliga"  # delegación del sitio (LEAGUES)
 
     @property
     def is_boca(self) -> bool:
@@ -64,7 +69,9 @@ class FixtureGame(BaseModel):
 
     @property
     def url(self) -> str:
-        return f"{BASE_URL}/laliga/partido/{self.source_game_id}/{self.home_route}-vs-{self.away_route}"
+        return (
+            f"{BASE_URL}/{self.league}/partido/{self.source_game_id}/{self.home_route}-vs-{self.away_route}"
+        )
 
 
 class PlayerLine(BaseModel):
@@ -168,11 +175,11 @@ class MatchData(BaseModel):
 # --- Fixture ---------------------------------------------------------------------------------
 
 
-def fixture_url(start: date, end: date) -> str:
-    return f"{BASE_URL}/api/fixture/laliga?fechaInicio={start.isoformat()}&fechaFin={end.isoformat()}"
+def fixture_url(start: date, end: date, league: str = "laliga") -> str:
+    return f"{BASE_URL}/api/fixture/{league}?fechaInicio={start.isoformat()}&fechaFin={end.isoformat()}"
 
 
-def parse_fixture(payload: object) -> list[FixtureGame]:
+def parse_fixture(payload: object, league: str = "laliga") -> list[FixtureGame]:
     if not isinstance(payload, dict) or not isinstance(payload.get("partidos"), list):
         raise ParseError("el fixture no trae la lista 'partidos'")
     games = []
@@ -191,6 +198,7 @@ def parse_fixture(payload: object) -> list[FixtureGame]:
                     away_route=item["visitanteRuta"],
                     home_points=item.get("resultadoLocal"),
                     away_points=item.get("resultadoVisitante"),
+                    league=league,
                 )
             )
         except (KeyError, TypeError, ValueError) as exc:
@@ -209,13 +217,13 @@ def month_windows(start: date, end: date) -> list[tuple[date, date]]:
     return windows
 
 
-def fetch_fixture(client: PoliteClient, start: date, end: date) -> list[FixtureGame]:
+def fetch_fixture(client: PoliteClient, start: date, end: date, league: str = "laliga") -> list[FixtureGame]:
     games: dict[str, FixtureGame] = {}
     for window_start, window_end in month_windows(start, end):
-        result = client.get(fixture_url(window_start, window_end))
+        result = client.get(fixture_url(window_start, window_end, league))
         if result.status != 200:
             raise ParseError(f"fixture: HTTP {result.status}")
-        for game in parse_fixture(result.json()):
+        for game in parse_fixture(result.json(), league):
             games[game.source_game_id] = game
     return sorted(games.values(), key=lambda g: g.played_at)
 
