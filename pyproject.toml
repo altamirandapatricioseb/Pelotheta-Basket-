@@ -12,6 +12,8 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "defusedxml>=0.7",
     "xlsxwriter>=3.3.1",
+    "pyarrow>=18",
+    "huggingface-hub>=0.26",
 ]
 
 [dependency-groups]
@@ -51,8 +53,8 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-# xlsxwriter no trae tipos.
-module = ["xlsxwriter", "xlsxwriter.*"]
+# Sin tipos (xlsxwriter, pyarrow, openpyxl, defusedxml) o instalados solo en su workflow (mistune, pyrage).
+module = ["xlsxwriter", "xlsxwriter.*", "pyarrow", "pyarrow.*", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*", "mistune", "pyrage"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

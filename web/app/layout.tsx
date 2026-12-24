@@ -4,9 +4,13 @@ import { Montserrat, Noto_Sans } from 'next/font/google';
 import { cookies } from 'next/headers';
 
 import { SystemMark, TeamMark } from '@/components/header/brand-marks';
+import { SeasonPicker } from '@/components/header/season-picker';
 import { SiteHeader } from '@/components/header/site-header';
 import { MotionProvider } from '@/components/motion-provider';
-import { SITE_DESCRIPTION, SYSTEM_NAME } from '@/config/brand';
+import { siteDescription, SYSTEM_NAME } from '@/config/brand';
+import { SEASON, seasonLabel } from '@/lib/season';
+import { shownSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { THEME_COOKIE } from '@/lib/theme';
 
 import './globals.css';
@@ -32,17 +36,22 @@ const greek = Noto_Sans({
 // request. Los datos igual se cachean 6 horas (ver lib/supabase/server.ts).
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  // Siempre el mismo título en la pestaña, en todas las páginas (pedido del dueño).
-  title: SYSTEM_NAME,
-  description: SITE_DESCRIPTION,
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const team = await getSelectedTeam();
+  return {
+    // Siempre el mismo título en la pestaña, en todas las páginas (pedido del dueño).
+    title: SYSTEM_NAME,
+    description: siteDescription(team.name),
+    robots: { index: true, follow: true },
+  };
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // Tema elegido con el botón del header; sin cookie, manda la preferencia del sistema.
   const saved = (await cookies()).get(THEME_COOKIE)?.value;
   const theme = saved === 'dark' || saved === 'light' ? saved : undefined;
+  const team = await getSelectedTeam();
+  const { seasons, shown, past } = await shownSeason(team.league);
   return (
     <html lang="es-AR" className={`${montserrat.variable} ${greek.variable}`} data-theme={theme}>
       <body className="antialiased">
@@ -50,20 +59,47 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           Saltar al contenido
         </a>
         <MotionProvider>
-          <SiteHeader teamMark={<TeamMark />} systemMark={<SystemMark />} />
+          <SiteHeader
+            teamMark={<TeamMark name={team.name} />}
+            systemMark={<SystemMark />}
+            past={past}
+            notice={
+              shown !== undefined && shown < SEASON
+                ? `Datos de la temporada ${seasonLabel(team.league, shown)}${past ? '' : ', la última publicada de esta liga'}. No es la temporada en curso.`
+                : null
+            }
+            seasonPicker={
+              shown === undefined ? null : <SeasonPicker league={team.league} seasons={seasons} selected={shown} />
+            }
+          />
           <main id="contenido" className="page" tabIndex={-1}>
             {children}
           </main>
         </MotionProvider>
         <footer className="page pt-0 pb-10 text-sm text-muted">
-          Proyecto de portfolio sin fines comerciales. Datos: Liga Nacional de Básquet (laliganacional.com.ar), solo
-          estadísticas derivadas.{' '}
+          Proyecto de portfolio sin fines comerciales. Datos:{' '}
+          {team.isBoca
+            ? 'Liga Nacional de Básquet (laliganacional.com.ar)'
+            : 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br) y Wikipedia'}
+          , solo estadísticas derivadas.{' '}
           <Link href="/privacidad" className="focus-ring underline">
             Privacidad
           </Link>{' '}
           ·{' '}
           <Link href="/actualizar" className="focus-ring underline">
             Estado de los datos
+          </Link>{' '}
+          ·{' '}
+          <Link href="/club" prefetch={false} className="focus-ring underline">
+            Clubes
+          </Link>{' '}
+          ·{' '}
+          <Link href="/soporte" className="focus-ring underline">
+            Soporte
+          </Link>{' '}
+          ·{' '}
+          <Link href="/api-docs" className="focus-ring underline">
+            API
           </Link>{' '}
           ·{' '}
           <a href="/api/health" className="focus-ring underline">

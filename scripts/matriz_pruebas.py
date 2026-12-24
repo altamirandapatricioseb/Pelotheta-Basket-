@@ -15,9 +15,10 @@ from __future__ import annotations
 import csv
 import os
 import sys
-import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
+
+from defusedxml.ElementTree import parse
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "pruebas" / "matriz_casos_prueba"
@@ -60,7 +61,7 @@ def classify(path: str) -> tuple[str, str, str, str]:
 def cases(report: Path, prefix: str) -> list[tuple[str, str, str]]:
     """(ruta del test, nombre, estado) de cada caso de un reporte JUnit."""
     out = []
-    for case in ET.parse(report).getroot().iter("testcase"):  # noqa: S314
+    for case in parse(report).getroot().iter("testcase"):
         where = case.get("file") or case.get("classname") or ""
         if prefix == "pytest":
             where = where.replace(".", "/") + ".py"
@@ -78,7 +79,7 @@ def cases(report: Path, prefix: str) -> list[tuple[str, str, str]]:
 def rows(junit_dir: Path) -> list[list[str]]:
     version = os.environ.get("GITHUB_SHA", "")[:7] or "local"
     today = date.today().isoformat()
-    result = []
+    result: list[list[str]] = []
     for name in ("pytest", "vitest", "playwright"):
         report = junit_dir / f"{name}.xml"
         if not report.exists():

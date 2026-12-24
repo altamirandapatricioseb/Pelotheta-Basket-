@@ -262,7 +262,9 @@ export function CompareBreakdown({ stats, stat, onStat, main, other, medias, dat
       {loading || !data ? (
         <p className="text-sm text-muted">Cargando los partidos…</p>
       ) : series.a.length + series.b.length === 0 ? (
-        <p className="under-construction text-muted">Sin partidos con dato para esta estadística con estos filtros.</p>
+        <p className="under-construction text-muted">
+          Sin datos: no hay partidos con esta estadística para estos filtros.
+        </p>
       ) : (
         <>
           <section aria-labelledby="desglose-graficos" className="grid gap-3">

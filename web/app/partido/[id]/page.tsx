@@ -8,18 +8,21 @@ import { z } from 'zod';
 
 import { BoxScore, ConclusionCards, day } from '@/components/detail/parts';
 import { CURRENT_TEAM } from '@/config/teams';
+import { ARCHIVE_SOURCE, leagueLabel } from '@/lib/data/archive/team';
 import { getGameDetail } from '@/lib/data/details';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { getPredictions } from '@/lib/data/models';
 import { NOT_AVAILABLE } from '@/lib/format';
 import { gameConclusions, type GameStat, standing } from '@/lib/stats/conclusions';
 import { formatValue } from '@/lib/stats/summary-columns';
 
-export const metadata: Metadata = {
-  description: 'Un partido de Boca Juniors básquet: resultado, cuartos, box score, conclusiones y estadísticas.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const team = await getSelectedTeam();
+  return { description: `Un partido de ${team.name} básquet: resultado, cuartos, conclusiones y estadísticas.` };
+}
 
 // El id viene de la URL: se valida antes de usarlo (14.3).
-const paramsSchema = z.object({ id: z.coerce.number().int().positive().max(1_000_000_000) });
+const paramsSchema = z.object({ id: z.coerce.number().int().positive().max(10_000_000_000) });
 
 // Rasgos de estilo o de contexto: no son buenos ni malos por sí mismos, no van a las conclusiones.
 const NOT_A_VERDICT = new Set([
@@ -52,7 +55,13 @@ interface PageProps {
 export default async function PartidoPage({ params }: PageProps) {
   const parsed = paramsSchema.safeParse(await params);
   if (!parsed.success) notFound();
-  const [detail, preds] = await Promise.all([getGameDetail(parsed.data.id), getPredictions(CURRENT_TEAM.slug)]);
+  const team = await getSelectedTeam();
+  const [label, detail, preds] = await Promise.all([
+    leagueLabel(team),
+    getGameDetail(parsed.data.id),
+    getPredictions(CURRENT_TEAM.slug),
+  ]);
+  const short = team.isBoca ? 'Boca' : team.name;
   if (detail === null) notFound();
   if (!detail.ok) {
     return (
@@ -85,7 +94,7 @@ export default async function PartidoPage({ params }: PageProps) {
       ? [{ column, value, average: avg }]
       : [];
   });
-  const home = { name: 'Boca Juniors', points: game.pointsFor };
+  const home = { name: team.name, points: game.pointsFor };
   const away = { name: game.opponent, points: game.pointsAgainst };
   const [left, right] = game.isHome ? [home, away] : [away, home];
   // Lo que daba el predictor antes del partido (backtest: solo con lo jugado hasta ese día).
@@ -116,7 +125,7 @@ export default async function PartidoPage({ params }: PageProps) {
 
       <header className="match-head">
         <p className="text-center text-xs font-semibold text-muted">
-          Liga Nacional 2026-27 · {day(game.date)} · Boca {game.isHome ? 'local' : 'visitante'} · partido {index + 1} de{' '}
+          {label} · {day(game.date)} · {short} {game.isHome ? 'local' : 'visitante'} · partido {index + 1} de{' '}
           {games.length}
         </p>
         <h1 className="sr-only">
@@ -130,7 +139,7 @@ export default async function PartidoPage({ params }: PageProps) {
           <span className="match-score__team match-score__team--away">{right.name}</span>
         </div>
         <p className="text-center font-bold" style={{ color: won ? 'var(--color-best)' : 'var(--color-worst)' }}>
-          {won ? 'Victoria' : 'Derrota'} de Boca por {Math.abs(game.pointsFor - game.pointsAgainst)}
+          {won ? 'Victoria' : 'Derrota'} de {short} por {Math.abs(game.pointsFor - game.pointsAgainst)}
         </p>
         <dl className="match-facts">
           {[
@@ -155,7 +164,7 @@ export default async function PartidoPage({ params }: PageProps) {
 
       <ConclusionCards
         items={gameConclusions(verdicts)}
-        basis={`Lo que más se apartó (10 % o más) del promedio de Boca en sus ${String(games.length)} partidos de la temporada.`}
+        basis={`Lo que más se apartó (10 % o más) del promedio de ${short} en sus ${String(games.length)} partidos de la temporada.`}
       />
 
       <div className="match-grid">
@@ -163,35 +172,39 @@ export default async function PartidoPage({ params }: PageProps) {
           <h2 id="cuartos" className="text-xl font-bold">
             Por cuarto
           </h2>
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe) */}
-          <div className="data-table-wrap" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
-            <table className="data-table tabular">
-              <caption className="sr-only">Puntos por cuarto</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Cuarto</th>
-                  <th scope="col">Boca</th>
-                  <th scope="col">{game.opponent}</th>
-                  <th scope="col">Diferencia</th>
-                </tr>
-              </thead>
-              <tbody>
-                {periods.map((p) => {
-                  const diff = p.pointsFor - p.pointsAgainst;
-                  return (
-                    <tr key={p.period} data-highlight={diff > 0 || undefined}>
-                      <th scope="row">
-                        {p.period <= 4 ? `${String(p.period)}.º` : `Suplementario ${String(p.period - 4)}`}
-                      </th>
-                      <td>{p.pointsFor}</td>
-                      <td>{p.pointsAgainst}</td>
-                      <td>{diff > 0 ? `+${String(diff)}` : diff}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {periods.length === 0 ? (
+            <p className="text-muted">Sin datos por cuarto.</p>
+          ) : (
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe)
+            <div className="data-table-wrap" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
+              <table className="data-table tabular">
+                <caption className="sr-only">Puntos por cuarto</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Cuarto</th>
+                    <th scope="col">{short}</th>
+                    <th scope="col">{game.opponent}</th>
+                    <th scope="col">Diferencia</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {periods.map((p) => {
+                    const diff = p.pointsFor - p.pointsAgainst;
+                    return (
+                      <tr key={p.period} data-highlight={diff > 0 || undefined}>
+                        <th scope="row">
+                          {p.period <= 4 ? `${String(p.period)}.º` : `Suplementario ${String(p.period - 4)}`}
+                        </th>
+                        <td>{p.pointsFor}</td>
+                        <td>{p.pointsAgainst}</td>
+                        <td>{diff > 0 ? `+${String(diff)}` : diff}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
         <section aria-labelledby="factores" className="grid gap-2">
           <h2 id="factores" className="text-xl font-bold">
@@ -200,11 +213,11 @@ export default async function PartidoPage({ params }: PageProps) {
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe) */}
           <div className="data-table-wrap" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
             <table className="data-table tabular">
-              <caption className="sr-only">Cuatro factores de Boca y del rival</caption>
+              <caption className="sr-only">Cuatro factores de {short} y del rival</caption>
               <thead>
                 <tr>
                   <th scope="col">Factor</th>
-                  <th scope="col">Boca</th>
+                  <th scope="col">{short}</th>
                   <th scope="col">{game.opponent}</th>
                 </tr>
               </thead>
@@ -228,8 +241,14 @@ export default async function PartidoPage({ params }: PageProps) {
         <h2 id="box" className="text-xl font-bold">
           Box score
         </h2>
-        <BoxScore team="Boca Juniors" lines={boca} linkPlayers />
-        <BoxScore team={game.opponent} lines={rival} linkPlayers={false} />
+        {boca.length + rival.length > 0 ? (
+          <>
+            <BoxScore team={team.name} lines={boca} linkPlayers />
+            <BoxScore team={game.opponent} lines={rival} linkPlayers={false} />
+          </>
+        ) : (
+          <p className="under-construction text-muted">Sin datos: el box score de esta liga no se publica.</p>
+        )}
       </section>
 
       <section aria-labelledby="todas" className="grid gap-3">
@@ -237,8 +256,8 @@ export default async function PartidoPage({ params }: PageProps) {
           Todas las estadísticas del partido
         </h2>
         <p className="text-sm text-muted">
-          Valor de este partido, promedio de la temporada y puesto de este partido entre los {games.length} de Boca (1 =
-          el mejor según el sentido de cada estadística).
+          Valor de este partido, promedio de la temporada y puesto de este partido entre los {games.length} de {short}{' '}
+          (1 = el mejor según el sentido de cada estadística).
         </p>
         {sets.map((set, i) => (
           <details key={set.id} className="detail-block" open={i === 0}>
@@ -284,7 +303,9 @@ export default async function PartidoPage({ params }: PageProps) {
         ))}
       </section>
       <StatsLab analyses={matchAnalyses(asTeamMatch(game), games.map(asTeamMatch))} />
-      <p className="text-xs text-muted">Fuente: Liga Nacional de Básquet (box score oficial), cálculo propio.</p>
+      <p className="text-xs text-muted">
+        Fuente: {team.isBoca ? 'Liga Nacional de Básquet (box score oficial), cálculo propio' : ARCHIVE_SOURCE}.
+      </p>
     </div>
   );
 }

@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "generado": "2026-12-24T16:38:47+00:00",
+  "visibilidad": "publico",
+  "archivos": [
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_result.parquet",
+      "tabla": "league_result",
+      "filas": 56,
+      "bytes": 4722,
+      "sha256": "5ef01bfb17b61fa1935db1ff8845b18aab830fbee10bacc3fc98ceb5f0f7281d",
+      "licencia": "abierta",
+      "fuentes": ["fiba_livestats"],
+      "atribucion": ["FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"],
+      "nota": "Resultados de liga (hechos, citando la fuente)"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_standing.parquet",
+      "tabla": "league_standing",
+      "filas": 12,
+      "bytes": 5083,
+      "sha256": "e63e5253af2271b66553a2f6db4f5eb96f328141ebc14a8b9f265a0b2f1bf203",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Tabla: cálculo propio sobre los resultados"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_team_season.parquet",
+      "tabla": "league_team_season",
+      "filas": 12,
+      "bytes": 3859,
+      "sha256": "cc86ddb01f38bd7e1d381ca85c112a39f9dbafda1dc58ffe66e999e49fffb829",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Ratings de equipo (posesiones, ORtg, DRtg): cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_player_season.parquet",
+      "tabla": "league_player_season",
+      "filas": 177,
+      "bytes": 30768,
+      "sha256": "15894fdd9d9e63bcce2da8b5006d16790bb4eef149d8b687e25ebe6cdba6acc4",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Promedios cada 36 y percentiles contra la liga: cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_team_match.parquet",
+      "tabla": "league_team_match",
+      "filas": 112,
+      "bytes": 20100,
+      "sha256": "58f64b2b1001d32a1db628ff31ca5a42c1910078e0f5cf158991759ad271d104",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Partido a partido por equipo, con avanzados: cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/team_strength.parquet",
+      "tabla": "team_strength",
+      "filas": 12,
+      "bytes": 3254,
+      "sha256": "d7cc5afe152be53c97cadd81cb38210fab28244427cc8a975dc075ac34b042a8",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Elo, SRS y victorias pitagóricas: cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_prediction.parquet",
+      "tabla": "league_prediction",
+      "filas": 20,
+      "bytes": 5334,
+      "sha256": "0f2ea9a3766523c67925f533b4d4fe1d1e829d2f0710ab961e4e6223b7935430",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Predictor, backtest sin mirar el futuro: cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_similarity.parquet",
+      "tabla": "league_similarity",
+      "filas": 990,
+      "bytes": 11128,
+      "sha256": "aec6d518fb5ecfdee3210ff9a195d47155c7b8b117d4aa9f0a24cac36c4b2c45",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Jugadores más parecidos (100+ minutos): cálculo propio"
+    },
+    {
+      "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_situation.parquet",
+      "tabla": "league_situation",
+      "filas": 430,
+      "bytes": 7078,
+      "sha256": "d23a587b46797d2ba5a9b95fb21840d7b808b8b2827ed937dd49e1c4b7dc44f5",
+      "licencia": "abierta",
+      "fuentes": ["pelotheta", "fiba_livestats"],
+      "atribucion": [
+        "Cálculo propio de Pelotheta Θ",
+        "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+      ],
+      "nota": "Récord y Net Rating por situación: cálculo propio"
+    }
+  ]
+}

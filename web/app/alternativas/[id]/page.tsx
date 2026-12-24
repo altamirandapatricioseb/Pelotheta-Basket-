@@ -7,6 +7,8 @@ import { ModelHeader, WaitingData } from '@/components/models/common';
 import { CURRENT_TEAM } from '@/config/teams';
 import { getAlternatives, getMarketValues, getModelRun } from '@/lib/data/models';
 import { getPlayers } from '@/lib/data/players';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 
 export const metadata: Metadata = {
   description: 'Desglose de una alternativa: perfil, qué se gana y qué se pierde, y minutos contra parecido.',
@@ -20,9 +22,11 @@ interface PageProps {
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default async function AlternativaPage({ params, searchParams }: PageProps) {
+  await requireLiveSeason();
   const [{ id }, raw] = await Promise.all([params, searchParams]);
   const playerId = Number(id);
-  const [run, data, values, master] = await Promise.all([
+  const [team, run, data, values, master] = await Promise.all([
+    getSelectedTeam(),
     getModelRun(CURRENT_TEAM.slug, 'alternativas'),
     getAlternatives(CURRENT_TEAM.slug),
     getMarketValues(CURRENT_TEAM.slug),
@@ -39,7 +43,7 @@ export default async function AlternativaPage({ params, searchParams }: PageProp
   if (!run.data || !target || !chosen) {
     return (
       <div className="grid gap-6">
-        <ModelHeader title="Alternativas" subtitle={CURRENT_TEAM.name} />
+        <ModelHeader title="Alternativas" subtitle={team.name} />
         <WaitingData title="No hay alternativas para este jugador" message="Puede que no tenga minutos suficientes.">
           <Link href="/alternativas" className="chip focus-ring w-fit">
             ← Volver a Alternativas
@@ -52,7 +56,7 @@ export default async function AlternativaPage({ params, searchParams }: PageProp
   const player = master.ok ? master.data.find((p) => p.playerId === playerId) : undefined;
   return (
     <div className="grid gap-6">
-      <ModelHeader title="Alternativas" subtitle={`${CURRENT_TEAM.name} · ${target.name}: la comparación completa`} />
+      <ModelHeader title="Alternativas" subtitle={`${team.name} · ${target.name}: la comparación completa`} />
       <AlternativeDetail
         run={run.data}
         target={target}

@@ -1,7 +1,9 @@
 import 'server-only';
 
-import { getCatalog, getPlayerRows } from '@/lib/data/catalog';
+import { getCatalog, getPlayerRows, getTeamMatches } from '@/lib/data/catalog';
 import { type DataResult, getTeamRows } from '@/lib/data/players';
+import { getSelectedTeam } from '@/lib/selected-team';
+import { statWindows } from '@/lib/stats/windows';
 import { playerValue, rankAndPercentile, type StatDef } from '@/lib/stats/catalog';
 import { createApiClient } from '@/lib/supabase/server';
 
@@ -36,6 +38,8 @@ export interface StatDetail {
   stat: StatDef;
   entity: Entity;
   entityName: string;
+  /** Nombre corto del club elegido. */
+  club: string;
   series: SeriesPoint[];
   windows: StatWindow[];
   /** Valor de temporada aunque no haya serie partido a partido (PER, On/Off, Elo de la tabla). */
@@ -66,14 +70,67 @@ export async function getStatDetail(
     if (!catalog.ok) return catalog;
     const stat = catalog.data.find((s) => s.id === statId);
     if (!stat) return null;
-    const api = createApiClient();
-    const args = { p_stat: statId, p_entity: entity, p_id: id };
-    const [series, windows] = await Promise.all([api.rpc('stat_series', args), api.rpc('stat_windows', args)]);
-    if (series.error) return fail(series.error.message);
-    if (windows.error) return fail(windows.error.message);
+    const team = await getSelectedTeam();
+    let series: SeriesPoint[];
+    let windows: StatWindow[];
+    if (team.isBoca) {
+      const api = createApiClient();
+      const args = { p_stat: statId, p_entity: entity, p_id: id };
+      const [s, w] = await Promise.all([api.rpc('stat_series', args), api.rpc('stat_windows', args)]);
+      if (s.error) return fail(s.error.message);
+      if (w.error) return fail(w.error.message);
+      series = s.data.map((r) => ({
+        matchId: r.match_id,
+        date: r.match_date,
+        competitionCode: r.competition_code,
+        competition: r.competition_name,
+        opponent: r.opponent,
+        home: r.home,
+        result: r.result,
+        pointsFor: r.points_for,
+        pointsAgainst: r.points_against,
+        value: r.value,
+      }));
+      windows = w.data.map((r) => ({
+        key: r.window_key,
+        label: r.label,
+        order: r.sort_order,
+        n: r.n,
+        value: r.value,
+        total: r.total,
+        best: r.best,
+        worst: r.worst,
+        delta: r.delta,
+      }));
+    } else {
+      // El archivo no trae box score por jugador ni ids de rival: solo la serie del equipo.
+      if (entity === 'rival') return null;
+      const matches = entity === 'equipo' ? await getTeamMatches() : null;
+      if (matches && !matches.ok) return matches;
+      series = (matches?.data ?? []).flatMap((m): SeriesPoint[] => {
+        const value = m.stats[statId];
+        return typeof value !== 'number'
+          ? []
+          : [
+              {
+                matchId: m.matchId,
+                date: m.date,
+                competitionCode: m.competitionCode,
+                competition: m.competitionName,
+                opponent: m.opponent,
+                home: m.home,
+                result: m.pointsFor > m.pointsAgainst ? 'G' : 'P',
+                pointsFor: m.pointsFor,
+                pointsAgainst: m.pointsAgainst,
+                value,
+              },
+            ];
+      });
+      windows = statWindows(series, stat);
+    }
 
-    let entityName = 'Boca Juniors';
-    let seasonValue = windows.data.find((w) => w.window_key === 'temporada')?.value ?? null;
+    let entityName = team.isBoca ? 'Boca Juniors' : team.name;
+    let seasonValue = windows.find((w) => w.key === 'temporada')?.value ?? null;
     let standing: StatDetail['standing'] = null;
     const references: StatDetail['references'] = [];
     if (entity === 'jugador') {
@@ -101,7 +158,7 @@ export async function getStatDetail(
         if (mine !== null) references.unshift({ label: entityName, value: mine });
       }
     } else {
-      if (entity === 'rival') entityName = `Boca contra ${series.data[0]?.opponent ?? 'el rival'}`;
+      if (entity === 'rival') entityName = `Boca contra ${series[0]?.opponent ?? 'el rival'}`;
       // Equipo: Boca frente a los equipos de la liga, si la estadística está en la tabla de la liga.
       const league = await getTeamRows('temporada');
       if (league.ok) {
@@ -131,29 +188,9 @@ export async function getStatDetail(
         stat,
         entity,
         entityName,
-        series: series.data.map((r) => ({
-          matchId: r.match_id,
-          date: r.match_date,
-          competitionCode: r.competition_code,
-          competition: r.competition_name,
-          opponent: r.opponent,
-          home: r.home,
-          result: r.result,
-          pointsFor: r.points_for,
-          pointsAgainst: r.points_against,
-          value: r.value,
-        })),
-        windows: windows.data.map((w) => ({
-          key: w.window_key,
-          label: w.label,
-          order: w.sort_order,
-          n: w.n,
-          value: w.value,
-          total: w.total,
-          best: w.best,
-          worst: w.worst,
-          delta: w.delta,
-        })),
+        club: team.short,
+        series,
+        windows,
         seasonValue,
         standing,
         references,

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { leaguePlayers } from '@/lib/data/archive/models';
 import { getPlayerRows } from '@/lib/data/catalog';
 import { getAlternatives, getMarketValues, getModelRun } from '@/lib/data/models';
 import {
@@ -13,12 +14,49 @@ import {
   type SquadPlayer,
   teamNeeds,
 } from '@/lib/models/scouting';
+import { getSelectedTeam, type SelectedTeam } from '@/lib/selected-team';
 
 export interface ScoutingData {
   squad: SquadPlayer[];
   market: MarketPlayer[];
   needs: Need[];
   unit: PriceUnit;
+}
+
+/** Los demás clubes: el mercado es toda su liga, con la zona estimada; sin valores ni edades, el precio son los minutos. */
+async function loadArchiveScouting(team: SelectedTeam): Promise<ScoutingData> {
+  const [rows, players] = await Promise.all([getPlayerRows(), leaguePlayers(team)]);
+  if (!rows.ok) throw new Error(rows.detail);
+  const zoneOf = new Map(players.filter((p) => p.teamUid === team.teamUid).map((p) => [p.playerId, p.zone]));
+  const zone = (z: string | null | undefined) => (z ? (GROUP_OF[z] ?? null) : null);
+  const squad: SquadPlayer[] = rows.data.map((p) => ({
+    id: p.playerId,
+    name: p.name,
+    position: zone(zoneOf.get(p.playerId)),
+    age: null,
+    minutes: p.minutes,
+    stats: {},
+    contractYears: null,
+    value: p.matches ? p.minutes / p.matches : null,
+  }));
+  const market: MarketPlayer[] = players
+    .filter((p) => p.teamUid !== team.teamUid)
+    .map((p) => ({
+      name: p.name,
+      team: p.team,
+      position: zone(p.zone),
+      estimated: p.zone !== null,
+      age: null,
+      value: p.minutes === null || !p.games ? null : p.minutes / p.games,
+      minutes: p.minutes,
+      // Totales de temporada, como en Boca (el TS% queda igual).
+      stats: Object.fromEntries(
+        Object.entries(p.features).flatMap(([k, v]) =>
+          v === null ? [] : [[k, k === 'ts' ? v : (v * (p.minutes ?? 0)) / 36]],
+        ),
+      ),
+    }));
+  return { squad, market, needs: teamNeeds(squad, market), unit: 'min' };
 }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -34,6 +72,14 @@ export async function loadScouting(team: {
   slug: string;
   name: string;
 }): Promise<{ ok: true; data: ScoutingData } | { ok: false; code: 'PEL-DB-001' }> {
+  const selected = await getSelectedTeam();
+  if (!selected.isBoca) {
+    try {
+      return { ok: true, data: await loadArchiveScouting(selected) };
+    } catch {
+      return { ok: false, code: 'PEL-DB-001' };
+    }
+  }
   const [rows, alt, values, run] = await Promise.all([
     getPlayerRows(),
     getAlternatives(team.slug),

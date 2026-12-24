@@ -8,10 +8,12 @@ import { ModelHeader } from '@/components/models/common';
 import { CURRENT_TEAM } from '@/config/teams';
 import { getAlternatives, getMarketValues, getModelRun } from '@/lib/data/models';
 import { getPlayers } from '@/lib/data/players';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 
 export const metadata: Metadata = {
   description:
-    'Alternativas para cada jugador de Boca básquet con K-means sobre toda la Liga Nacional: de otro club 1 a 1, en dupla o dentro del plantel, de la más parecida a la menos.',
+    'Alternativas para cada jugador, comparado con toda su liga: de otro club 1 a 1, en dupla o dentro del plantel, de la más parecida a la menos.',
 };
 
 interface PageProps {
@@ -19,9 +21,11 @@ interface PageProps {
 }
 
 export default async function AlternativasPage({ searchParams }: PageProps) {
+  await requireLiveSeason();
   const raw = await searchParams;
   const requested = Number(Array.isArray(raw.jugador) ? raw.jugador[0] : raw.jugador);
-  const [run, data, values, master] = await Promise.all([
+  const [team, run, data, values, master] = await Promise.all([
+    getSelectedTeam(),
     getModelRun(CURRENT_TEAM.slug, 'alternativas'),
     getAlternatives(CURRENT_TEAM.slug),
     getMarketValues(CURRENT_TEAM.slug),
@@ -45,10 +49,7 @@ export default async function AlternativasPage({ searchParams }: PageProps) {
   );
   return (
     <div className="grid gap-6">
-      <ModelHeader
-        title="Alternativas"
-        subtitle={`${CURRENT_TEAM.name} · elegí un jugador y mirá quién juega parecido`}
-      />
+      <ModelHeader title="Alternativas" subtitle={`${team.name} · elegí un jugador y mirá quién juega parecido`} />
       {!run.ok ? (
         <ErrorNotice code={run.code} />
       ) : !data.ok ? (
@@ -56,7 +57,7 @@ export default async function AlternativasPage({ searchParams }: PageProps) {
       ) : (
         <AlternativesView
           key={Number.isInteger(requested) ? requested : 'inicio'}
-          team={CURRENT_TEAM.name}
+          team={team.name}
           run={run.data}
           {...data.data}
           initialPlayer={Number.isInteger(requested) && requested > 0 ? requested : null}

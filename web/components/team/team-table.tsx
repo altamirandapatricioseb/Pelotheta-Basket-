@@ -38,6 +38,10 @@ interface TeamTableProps {
   otherRows: { temporada: TeamRow[]; quinteto: TeamRow[] };
   initialSet: string | null;
   initialView: TeamView;
+  /** Club que se muestra, liga con su temporada y fuente de los datos. */
+  teamName: string;
+  league: string;
+  source: string;
 }
 
 const toColumn = (s: StatDef): SummaryColumn => ({
@@ -59,7 +63,17 @@ const toColumn = (s: StatDef): SummaryColumn => ({
  * columna una estadística del conjunto elegido. Panel alto con el partido (o grupo) actual y la
  * estadística actual.
  */
-export function TeamTableView({ matches, catalog, sets, otherRows, initialSet, initialView }: TeamTableProps) {
+export function TeamTableView({
+  matches,
+  catalog,
+  sets,
+  otherRows,
+  initialSet,
+  initialView,
+  teamName,
+  league,
+  source,
+}: TeamTableProps) {
   const byId = useMemo(() => new Map(catalog.map((s) => [s.id, s])), [catalog]);
   const [setId, setSetId] = useState(sets.some((s) => s.id === initialSet) ? (initialSet ?? '') : (sets[0]?.id ?? ''));
   const set = sets.find((s) => s.id === setId);
@@ -201,7 +215,7 @@ export function TeamTableView({ matches, catalog, sets, otherRows, initialSet, i
                   {previewKey !== null && previewKey !== selectedKey ? ' · vista previa' : ''}
                 </p>
                 <h2 className="text-2xl font-extrabold tracking-tight">
-                  {single ? `${single.home ? 'Boca vs' : 'Boca en cancha de'} ${single.opponent}` : current.label}
+                  {single ? `${teamName} ${single.home ? 'vs' : 'en cancha de'} ${single.opponent}` : current.label}
                 </h2>
                 {single ? (
                   <>
@@ -286,8 +300,8 @@ export function TeamTableView({ matches, catalog, sets, otherRows, initialSet, i
                 </div>
               ) : null}
               <p className="text-xs text-muted">
-                Fuente: Liga Nacional de Básquet
-                {shown.level === 'B' ? '; cálculo propio' : ''}.
+                Fuente: {source}
+                {shown.level === 'B' && !source.includes('cálculo') ? '; cálculo propio' : ''}.
               </p>
             </section>
           ) : null}
@@ -366,7 +380,7 @@ export function TeamTableView({ matches, catalog, sets, otherRows, initialSet, i
       {!byGame ? (
         <TeamTable
           key={set.id}
-          caption={`${set.name} de la Liga Nacional`}
+          caption={`${set.name}, ${league}`}
           rowHeader={set.scope === 'quinteto' ? 'Quinteto' : 'Equipo'}
           rows={set.scope === 'quinteto' ? otherRows.quinteto : otherRows.temporada}
           columns={columns.map(toColumn)}
@@ -557,8 +571,11 @@ export function TeamTableView({ matches, catalog, sets, otherRows, initialSet, i
       )}
       <p className="flex items-center gap-2 text-xs text-muted">
         <InfoIcon size={14} aria-hidden="true" />
-        Liga Nacional 2026-27. Los porcentajes y ratings de un grupo se calculan sumando numeradores y denominadores
-        (solo con los partidos que tienen los dos datos). * = estimada. n/d = no disponible.
+        {league}.{' '}
+        {columns.some((c) => c.rule === 'cociente')
+          ? 'Los porcentajes y ratings de un grupo se calculan sumando numeradores y denominadores (solo con los partidos que tienen los dos datos).'
+          : 'Los porcentajes y ratings de un grupo son el promedio de los partidos que tienen el dato.'}{' '}
+        * = estimada. n/d = sin datos.
       </p>
     </div>
   );

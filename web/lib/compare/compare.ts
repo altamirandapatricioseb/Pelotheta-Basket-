@@ -71,7 +71,7 @@ function token(r: RefSpec): string {
 }
 
 function fromToken(part: string): RefSpec | null {
-  const player = /^jugador-(\d{1,9})$/.exec(part);
+  const player = /^jugador-(\d{1,11})$/.exec(part); // los ids del archivo tienen 10 u 11 cifras
   if (player) return { kind: 'jugador', playerId: Number(player[1]) };
   if (part === 'equipo' || part === 'posicion') return { kind: part };
   const line = LINES.find((l) => l.token === part);

@@ -7,23 +7,24 @@ import { ModelHeader } from '@/components/models/common';
 import { ValueView } from '@/components/models/value-view';
 import { CURRENT_TEAM } from '@/config/teams';
 import { getMarketValues, getModelRun } from '@/lib/data/models';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 
 export const metadata: Metadata = {
   description:
-    'Minutos que le da el entrenador a cada jugador contra los que su producción justifica, con una regresión entrenada con toda la Liga Nacional.',
+    'Minutos que le da el entrenador a cada jugador contra los que su producción justifica, con una regresión entrenada con toda la liga.',
 };
 
 export default async function ValorPage() {
-  const [run, values] = await Promise.all([
+  await requireLiveSeason();
+  const [team, run, values] = await Promise.all([
+    getSelectedTeam(),
     getModelRun(CURRENT_TEAM.slug, 'valor_mercado'),
     getMarketValues(CURRENT_TEAM.slug),
   ]);
   return (
     <div className="grid gap-6">
-      <ModelHeader
-        title="Valor"
-        subtitle={`${CURRENT_TEAM.name} · lo que juega contra lo que su producción justifica`}
-      />
+      <ModelHeader title="Valor" subtitle={`${team.name} · lo que juega contra lo que su producción justifica`} />
       {!run.ok ? (
         <ErrorNotice code={run.code} />
       ) : !values.ok ? (

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { getSelectedTeam } from '@/lib/selected-team';
 import { ZONES, zoneShots, type ShowcaseShot, type ZoneGame } from '@/lib/showcase/shots';
 import { createApiClient } from '@/lib/supabase/server';
 
@@ -13,6 +14,8 @@ export interface ShowcaseData {
 /** Lo mínimo que necesita la portada; si la base no responde, la portada igual se dibuja. */
 export async function getShowcaseData(): Promise<ShowcaseData> {
   try {
+    // De los demás clubes no hay tiros publicados: la portada dibuja la cancha sola.
+    if (!(await getSelectedTeam()).isBoca) return { shots: [] };
     // Con orden fijo el dibujo no cambia entre cargas (el generador consume los partidos en fila).
     const { data } = await createApiClient().from('boca_game').select('stats').order('game_date').limit(200);
     const games = (data ?? []).flatMap(({ stats }): ZoneGame[] => {

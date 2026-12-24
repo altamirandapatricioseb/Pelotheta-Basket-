@@ -61,7 +61,9 @@ export function SituationsBoard({
   matches,
   baseWinPct,
   conclusions,
+  team: club,
 }: {
+  team: string;
   cards: SituationCard[];
   matches: Record<number, SituationMatch>;
   baseWinPct: number | null;
@@ -119,8 +121,8 @@ export function SituationsBoard({
               <span className="title-trace">Situaciones</span>
             </h1>
             <p className="mt-2 max-w-[70ch] text-muted">
-              Cuando pasa algo en un partido, ¿qué le pasa a Boca? {cards.length} tarjetas, {withData} con datos. Cada
-              fila junta los partidos en que se dio esa situación y los compara con la temporada completa de Boca
+              Cuando pasa algo en un partido, ¿qué le pasa a {club}? {cards.length} tarjetas, {withData} con datos. Cada
+              fila junta los partidos en que se dio esa situación y los compara con la temporada completa de {club}
               {baseWinPct !== null ? ` (ganó el ${N0.format(baseWinPct)} % de sus partidos)` : ''}.
             </p>
           </div>
@@ -151,6 +153,7 @@ export function SituationsBoard({
 
         {view === 'conclusiones' ? (
           <ConclusionsView
+            club={club}
             conclusions={conclusions}
             onShowCards={() => {
               setView('tarjetas');
@@ -158,7 +161,7 @@ export function SituationsBoard({
           />
         ) : (
           <>
-            <ReadingGuide />
+            <ReadingGuide club={club} />
 
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Búsqueda, filtros y orden">
               <label className="chip focus-ring min-w-0 cursor-text">
@@ -306,7 +309,7 @@ export function SituationsBoard({
 }
 
 /** Cómo leer una fila: qué es cada número, qué compara la flecha y qué son los pp. */
-function ReadingGuide() {
+function ReadingGuide({ club }: { club: string }) {
   return (
     <details className="reading-guide" open>
       <summary className="focus-ring">Cómo leer las tarjetas</summary>
@@ -321,7 +324,7 @@ function ReadingGuide() {
         <div>
           <dt>Flecha y diferencia</dt>
           <dd>
-            Contra el promedio de Boca en toda la temporada. Verde: mejor que su temporada. Rojo: peor. En puntos en
+            Contra el promedio de {club} en toda la temporada. Verde: mejor que su temporada. Rojo: peor. En puntos en
             contra, menos es mejor.
           </dd>
         </div>
@@ -370,7 +373,15 @@ const PLURAL: Record<string, string> = {
   Pívot: 'Pívots',
 };
 
-function ConclusionsView({ conclusions, onShowCards }: { conclusions: Conclusion[]; onShowCards: () => void }) {
+function ConclusionsView({
+  club,
+  conclusions,
+  onShowCards,
+}: {
+  club: string;
+  conclusions: Conclusion[];
+  onShowCards: () => void;
+}) {
   const [scope, setScope] = useState<'equipo' | 'jugadores'>('equipo');
   const [player, setPlayer] = useState('');
   const [tone, setTone] = useState<Conclusion['tone'] | ''>('');
@@ -406,8 +417,8 @@ function ConclusionsView({ conclusions, onShowCards }: { conclusions: Conclusion
       <div className="grid gap-3">
         <p className="max-w-[75ch] text-sm text-muted">
           Cada conclusión sale de una fila de las tarjetas: la situación que más se aleja (25 puntos porcentuales o más)
-          del % de victorias de Boca en la temporada, con 2 partidos o más. Se recalculan en cada actualización: si los
-          números cambian, cambia la conclusión y su color.
+          del % de victorias de {club} en la temporada, con 2 partidos o más. Se recalculan en cada actualización: si
+          los números cambian, cambia la conclusión y su color.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <div className="view-switch" role="group" aria-label="Conclusiones de">
@@ -553,7 +564,7 @@ function SituationCardView({
           <h3 id={`tarjeta-${card.id}`} className="text-base font-bold leading-snug">
             {card.title}
           </h3>
-          <span className="tabular text-xs text-muted">{card.id.slice(1)}</span>
+          <span className="tabular text-xs text-muted">{card.id.startsWith('s') ? card.id.slice(1) : ''}</span>
         </div>
         <p className="text-xs text-muted">
           {card.condition}
@@ -624,6 +635,7 @@ function SituationCardView({
         <div className="situ-matches">
           <p className="text-xs font-semibold text-muted">
             {opened.param}: {opened.n} partidos
+            {opened.matchIds.length === 0 ? ' · sin datos de cuáles fueron' : ''}
           </p>
           <table className="chart-table">
             <caption className="sr-only">
@@ -726,9 +738,9 @@ function SituationRowView({
             {row.w}-{row.l}
           </span>
           {metric !== 'win_pct' ? <span>{N0.format(row.winPct)} % vict.</span> : null}
-          {metric !== 'pf' ? <span>PF {N1.format(row.pf)}</span> : null}
-          {metric !== 'pa' ? <span>PC {N1.format(row.pa)}</span> : null}
-          {metric !== 'margin' ? (
+          {metric !== 'pf' && row.pf !== null ? <span>PF {N1.format(row.pf)}</span> : null}
+          {metric !== 'pa' && row.pa !== null ? <span>PC {N1.format(row.pa)}</span> : null}
+          {metric !== 'margin' && row.margin !== null ? (
             <span>
               margen {row.margin > 0 ? '+' : ''}
               {N1.format(row.margin)}

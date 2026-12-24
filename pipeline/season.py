@@ -30,6 +30,16 @@ ROOT = Path(__file__).resolve().parent.parent
 PROCESSED = ROOT / "data" / "processed"
 
 
+def current_season(today: date | None = None) -> int:
+    """Año en que empieza la temporada en curso (2026-27 -> 2026): la LNB arranca en septiembre."""
+    today = today or date.today()
+    return today.year if today.month >= 9 else today.year - 1
+
+
+SEASON_YEAR = current_season()
+SEASON_LABEL = f"{SEASON_YEAR}-{(SEASON_YEAR + 1) % 100:02d}"
+
+
 def read(name: str, folder: Path = PROCESSED) -> list[dict[str, str]]:
     path = folder / f"{name}.csv"
     if not path.exists() or path.stat().st_size == 0:

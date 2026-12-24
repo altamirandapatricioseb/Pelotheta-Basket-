@@ -68,14 +68,14 @@ def encrypt(blob: bytes, recipient: str) -> bytes:
     from pyrage import encrypt as age_encrypt
     from pyrage import x25519
 
-    return age_encrypt(blob, [x25519.Recipient.from_str(recipient)])
+    return bytes(age_encrypt(blob, [x25519.Recipient.from_str(recipient)]))
 
 
 def decrypt(blob: bytes, identity: str) -> bytes:
     from pyrage import decrypt as age_decrypt
     from pyrage import x25519
 
-    return age_decrypt(blob, [x25519.Identity.from_str(identity)])
+    return bytes(age_decrypt(blob, [x25519.Identity.from_str(identity)]))
 
 
 def backup(out_dir: Path) -> Path:

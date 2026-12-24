@@ -81,6 +81,8 @@ describe('referencias en la URL', () => {
   it('vacío por defecto: nada elegido todavía', () => {
     expect(parseRefs(undefined)).toEqual([]);
     expect(parseRefs('cualquiera')).toEqual([]);
+    // Los ids del archivo público (hash del nombre) tienen 10 u 11 cifras.
+    expect(parseRefs('jugador-13595844424')).toEqual([{ kind: 'jugador', playerId: 13595844424 }]);
   });
 
   it('sin otro jugador, una sola media', () => {

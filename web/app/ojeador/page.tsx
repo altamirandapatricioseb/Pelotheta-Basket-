@@ -5,6 +5,8 @@ import { ModelHeader } from '@/components/models/common';
 import { ScoutView } from '@/components/models/scout-view';
 import { StatsLab } from '@/components/stats/stats-lab';
 import { CURRENT_TEAM } from '@/config/teams';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { loadScouting } from '@/lib/data/scouting';
 import { marketAnalyses } from '@/lib/models/analyses';
 import { GROUPS, type Group, scoutReports } from '@/lib/models/scouting';
@@ -15,11 +17,13 @@ export const metadata: Metadata = {
 };
 
 export default async function OjeadorPage() {
+  await requireLiveSeason();
+  const team = await getSelectedTeam();
   const loaded = await loadScouting(CURRENT_TEAM);
   if (!loaded.ok) {
     return (
       <div className="grid gap-6">
-        <ModelHeader title="Ojeador" subtitle={CURRENT_TEAM.name} />
+        <ModelHeader title="Ojeador" subtitle={team.name} />
         <ErrorNotice code={loaded.code} />
       </div>
     );
@@ -37,10 +41,16 @@ export default async function OjeadorPage() {
     <div className="grid gap-6">
       <ModelHeader
         title="Ojeador"
-        subtitle={`${CURRENT_TEAM.name} · lo que le falta al plantel y a quién ir a buscar a otros clubes`}
+        subtitle={`${team.name} · lo que le falta al plantel y a quién ir a buscar a otros clubes${team.isBoca ? '' : ' · zonas estimadas por el juego de cada uno'}`}
       />
-      <ScoutView needs={needs} reports={scoutReports(market, needs, 12, unit)} marketSize={market.length} unit={unit} />
-      <StatsLab analyses={marketAnalyses(rows, own, GROUPS, CURRENT_TEAM.name, unit)} />
+      <ScoutView
+        needs={needs}
+        reports={scoutReports(market, needs, 12, unit)}
+        marketSize={market.length}
+        unit={unit}
+        market={market}
+      />
+      <StatsLab analyses={marketAnalyses(rows, own, GROUPS, team.name, unit)} />
     </div>
   );
 }

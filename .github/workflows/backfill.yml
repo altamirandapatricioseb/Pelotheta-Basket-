@@ -1,0 +1,54 @@
+# Historial de temporadas pasadas (pipeline/backfill.py), igual que en fútbol. Corre sola todos los días y
+# también a mano. Es reanudable: lo ya publicado en Hugging Face no se vuelve a bajar, así que cada corrida
+# sigue donde cortó la anterior. Comparte grupo con «Exportar Parquet»: nunca suben a la vez (las dos
+# reescriben el manifest). Si falla, abre un issue «exportacion» (o lo comenta).
+name: Historial
+
+on:
+  schedule:
+    - cron: '43 8 * * *' # 05:43 en Argentina, después de «Exportar Parquet»
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: Minutos de bajada antes de subir (el job corta a los 300)
+        default: '200'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: export-parquet
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - run: uv sync --locked
+      - name: Bajar y subir lo que falta
+        run: uv run python -m pipeline.backfill --out "$RUNNER_TEMP/parquet" --push --minutos "$MINUTOS"
+        env:
+          MINUTOS: ${{ inputs.minutos || '200' }} # la corrida diaria no trae inputs
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ secrets.HF_DATASET_REPO }}
+          HF_PRIVATE_DATASET_REPO: ${{ secrets.HF_PRIVATE_DATASET_REPO }}
+      - name: Abrir o comentar el issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create exportacion --color B60205 --description "Exportar Parquet falló" --force
+          abierto=$(gh issue list --label exportacion --state open --json number --jq '.[0].number')
+          cuerpo="El historial falló ($(date -u +%FT%TZ)). Corrida: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ -n "$abierto" ]; then
+            gh issue comment "$abierto" --body "$cuerpo"
+          else
+            gh issue create --title "Historial falló" --label exportacion --body "$cuerpo"
+          fi

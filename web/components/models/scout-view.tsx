@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-import type { Category, Group, Need, PriceUnit, Report, StatScore } from '@/lib/models/scouting';
+import type { Category, Group, MarketPlayer, Need, PriceUnit, Report, StatScore } from '@/lib/models/scouting';
 import { GROUPS, MIN_SQUAD, POSITION_STATS } from '@/lib/models/scouting';
 
-import { inUnit, Section, Tiles } from './common';
+import { dec1, inUnit, Section, Tiles, WaitingData } from './common';
 import { ScoutScatter } from './scout-chart';
+import { SortableTable } from './sortable-table';
 
 const CATEGORIES: { id: Category; label: string; intro: (unit: PriceUnit) => string }[] = [
   {
@@ -326,12 +327,56 @@ function ReportCard({ report, unit }: { report: Report; unit: PriceUnit }) {
   );
 }
 
+/** Sin posiciones no hay zonas ni necesidades: queda la liga a la vista, con lo que sí se publica. */
+function NoZones({ market }: { market: MarketPlayer[] }) {
+  const per36 = (p: MarketPlayer, key: string) => {
+    const v = p.stats[key];
+    return v === undefined || !p.minutes ? null : (v * 36) / p.minutes;
+  };
+  const column = (id: string, label: string) => ({
+    id,
+    label,
+    numeric: true,
+    value: (p: MarketPlayer) => per36(p, id),
+    render: (p: MarketPlayer) => dec1(per36(p, id)),
+  });
+  return (
+    <div className="grid gap-8">
+      <WaitingData
+        title="Sin datos de posiciones, edades ni valores"
+        message="La fuente de esta liga no los publica: no se puede medir la necesidad por zona ni armar informes de fichaje."
+      />
+      <Section id="mercado" title="Los jugadores de otros clubes" intro="Cada 36 minutos, con 100 minutos o más.">
+        <SortableTable
+          caption="Jugadores de otros clubes de la liga"
+          rows={market
+            .filter((p) => (p.minutes ?? 0) >= 100)
+            .sort((a, b) => (per36(b, 'pts') ?? 0) - (per36(a, 'pts') ?? 0))}
+          rowKey={(p) => `${p.name}|${p.team}`}
+          columns={[
+            { id: 'name', label: 'Jugador', value: (p) => p.name },
+            { id: 'team', label: 'Club', value: (p) => p.team },
+            { id: 'min', label: 'Min', numeric: true, value: (p) => p.minutes },
+            column('pts', 'Pts/36'),
+            column('reb', 'Reb/36'),
+            column('ast', 'Ast/36'),
+            column('stl', 'Rob/36'),
+            column('blk', 'Tap/36'),
+          ]}
+        />
+      </Section>
+    </div>
+  );
+}
+
 export function ScoutView({
   needs,
   reports,
   marketSize,
   unit,
+  market = [],
 }: {
+  market?: MarketPlayer[];
   needs: Need[];
   reports: Report[];
   marketSize: number;
@@ -342,6 +387,7 @@ export function ScoutView({
   const current = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
   const shown = reports.filter((r) => r.category === category && (group === 'todos' || r.group === group));
   const top = needs[0];
+  if (needs.length === 0) return <NoZones market={market} />;
   return (
     <div className="grid gap-8">
       <Tiles

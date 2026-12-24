@@ -33,6 +33,23 @@ const SEAMS = [
   'M49.5 15.5C45.5 22 45.5 42 49.5 48.5',
 ];
 
+/** Espera de datos: el mismo logo en un ciclo de CSS (anillo que se dibuja y se borra, gajos y barra que
+ * laten). Uno solo para todos los clubes; con movimiento reducido queda quieto. */
+export function ThetaLoader({ label = 'Cargando datos' }: { label?: string }) {
+  return (
+    <div className="theta-loader" role="status">
+      <svg viewBox="0 0 64 64" className="theta-loader__mark" aria-hidden="true">
+        {SEAMS.map((d, i) => (
+          <path key={d} d={d} className="theta-loader__panel" style={{ animationDelay: `${String(i * 0.12)}s` }} />
+        ))}
+        <rect x="19" y="29" width="26" height="6" rx="3" className="theta-loader__bar" />
+        <circle cx="32" cy="32" r="26" pathLength={1} className="theta-loader__ring" />
+      </svg>
+      <p className="theta-loader__label">{label}…</p>
+    </div>
+  );
+}
+
 interface ThetaMarkProps {
   className?: string;
   /** Con `draw`, las partes entran en secuencia (loader y cierre); sin él, el logo ya está dibujado. */

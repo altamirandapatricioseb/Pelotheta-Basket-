@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { INTERFACES, isActive } from '@/config/navigation';
+import { interfacesFor, isActive } from '@/config/navigation';
 
 import { InterfaceIcon } from './interface-icon';
 import { ThemeToggle } from './theme-toggle';
@@ -14,6 +14,10 @@ import { ThemeToggle } from './theme-toggle';
 interface SiteHeaderProps {
   teamMark: React.ReactNode;
   systemMark: React.ReactNode;
+  seasonPicker?: React.ReactNode;
+  /** Temporada ya cerrada: sin las pestañas de modelos. */
+  past?: boolean;
+  notice?: string | null;
 }
 
 const UNDERLINE_SPRING = { type: 'spring', stiffness: 420, damping: 36 } as const;
@@ -23,7 +27,8 @@ const UNDERLINE_SPRING = { type: 'spring', stiffness: 420, damping: 36 } as cons
  * pestañas con `layoutId`. La última actualización y el estado de la fuente se muestran solo en
  * Actualizar (pedido del dueño, 28-oct).
  */
-export function SiteHeader({ teamMark, systemMark }: SiteHeaderProps) {
+export function SiteHeader({ teamMark, systemMark, seasonPicker, past = false, notice }: SiteHeaderProps) {
+  const items = interfacesFor(past);
   const pathname = usePathname();
   const [compact, setCompact] = useState(false);
   // Sin equipo elegido no hay header: la portada y el selector llevan su propia barra (LandingBar).
@@ -53,14 +58,15 @@ export function SiteHeader({ teamMark, systemMark }: SiteHeaderProps) {
   return (
     <header className="site-header" data-compact={compact || undefined}>
       <div className="site-header__bar">
-        <Link href="/graficos" className="site-header__side focus-ring rounded-md">
+        {/* El equipo se cambia acá: las interfaces son las mismas para todos y solo cambian los datos. */}
+        <Link href="/elegir" className="site-header__side focus-ring rounded-md" title="Cambiar de equipo">
           {teamMark}
-          <span className="sr-only">, ir a los gráficos del equipo</span>
+          <span className="sr-only">, cambiar de equipo</span>
         </Link>
 
         <nav aria-label="Interfaces" className="site-header__nav">
           <ul className="flex h-full items-stretch gap-1">
-            {INTERFACES.map((item) => {
+            {items.map((item) => {
               const active = isActive(pathname, item.href);
               return (
                 <li key={item.href} className="relative">
@@ -83,6 +89,7 @@ export function SiteHeader({ teamMark, systemMark }: SiteHeaderProps) {
         </nav>
 
         <div className="site-header__side site-header__side--end">
+          {seasonPicker}
           <Link href="/" className="focus-ring rounded-md">
             {systemMark}
             <span className="sr-only">, ir a la portada</span>
@@ -103,10 +110,12 @@ export function SiteHeader({ teamMark, systemMark }: SiteHeaderProps) {
         </div>
       </div>
 
+      {notice ? <p className="season-notice">{notice}</p> : null}
+
       {menuOpen ? (
         <nav id="menu-movil" aria-label="Interfaces en el celular" className="mobile-menu">
           <ul>
-            {INTERFACES.map((item) => {
+            {items.map((item) => {
               const active = isActive(pathname, item.href);
               return (
                 <li key={item.href}>

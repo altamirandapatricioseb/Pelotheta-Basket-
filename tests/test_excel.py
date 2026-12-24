@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from typing import Any
 
 import openpyxl
 
@@ -54,7 +55,7 @@ def _data() -> excel.Data:
             start=1,
         )
     ]
-    team = [
+    team: list[dict[str, Any]] = [
         {
             "match_id": i,
             "match_date": f"2026-1{i // 5}-1{i % 9}",

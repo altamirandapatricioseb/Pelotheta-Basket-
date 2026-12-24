@@ -3,6 +3,8 @@ import type { Metadata } from 'next';
 import { UpdateButton } from '@/components/update/update-button';
 import { getUpdates } from '@/lib/data/updates';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 
 export const metadata: Metadata = {
   description: 'Fecha y hora de la última actualización de los datos, estado de cada fuente e historial de cargas.',
@@ -15,11 +17,16 @@ const STATUS_ES: Record<string, string> = {
   omitido: 'Sin cambios',
   en_curso: 'En curso',
 };
-const SOURCE_ES: Record<string, string> = { global: 'Corrida completa', lnb: 'Liga Nacional de Básquet' };
+const SOURCE_ES: Record<string, string> = {
+  global: 'Corrida completa',
+  lnb: 'Liga Nacional de Básquet',
+  archivo: 'FIBA LiveStats, NBB y Wikipedia (archivo abierto)',
+};
 const TRIGGER_ES: Record<string, string> = { schedule: 'Programada (día 1)', manual: 'A mano' };
 
 export default async function ActualizarPage() {
-  const updates = await getUpdates();
+  await requireLiveSeason();
+  const [team, updates] = await Promise.all([getSelectedTeam(), getUpdates()]);
   const global = updates.ok ? updates.sources.find((s) => s.isGlobal) : undefined;
 
   return (
@@ -29,7 +36,9 @@ export default async function ActualizarPage() {
           <span className="title-trace">Actualizar</span>
         </h1>
         <p className="mt-2 text-muted">
-          Los datos se cargan solos el día 1 de cada mes. Este botón trae la última carga si hubo una nueva.
+          {team.isBoca
+            ? 'Los datos se cargan solos el día 1 de cada mes. Este botón trae la última carga si hubo una nueva.'
+            : `Los datos de ${team.name} salen del archivo abierto. Este botón trae la última exportación si hubo una nueva.`}
         </p>
       </div>
 
@@ -89,6 +98,13 @@ export default async function ActualizarPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {updates.history.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-muted">
+                        Sin datos de cargas anteriores.
+                      </td>
+                    </tr>
+                  ) : null}
                   {updates.history.map((h, i) => (
                     <tr key={`${h.finishedAt ?? ''}-${String(i)}`}>
                       <th scope="row" className="text-left font-semibold">

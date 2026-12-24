@@ -9,18 +9,23 @@ import { z } from 'zod';
 import { ConclusionCards, day } from '@/components/detail/parts';
 import { Tiles } from '@/components/models/common';
 import { CURRENT_TEAM } from '@/config/teams';
+import { ARCHIVE_SOURCE, leagueLabel } from '@/lib/data/archive/team';
 import { getPlayerDetail } from '@/lib/data/details';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { getAlternatives, getMarketValues } from '@/lib/data/models';
 import { formatNumber, NOT_AVAILABLE } from '@/lib/format';
 import { playerConclusions, type RankedStat, standing } from '@/lib/stats/conclusions';
 import { columnValue, formatValue } from '@/lib/stats/summary-columns';
 
-export const metadata: Metadata = {
-  description: 'Un jugador de Boca Juniors básquet: ficha, conclusiones, todas sus estadísticas y sus partidos.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const team = await getSelectedTeam();
+  return {
+    description: `Un jugador de ${team.name} básquet: ficha, conclusiones, todas sus estadísticas y sus partidos.`,
+  };
+}
 
 // El id viene de la URL: se valida antes de usarlo (14.3).
-const paramsSchema = z.object({ id: z.coerce.number().int().positive().max(1_000_000_000) });
+const paramsSchema = z.object({ id: z.coerce.number().int().positive().max(10_000_000_000) });
 
 // Conjuntos de volumen, contexto o identidad: se muestran, pero no sirven para decir si juega bien.
 const NOT_A_VERDICT = new Set(['resumen', 'marcas', 'evolucion', 'promedios', 'tiro_totales', 'liga', 'carga']);
@@ -35,7 +40,9 @@ interface PageProps {
 export default async function JugadorPage({ params }: PageProps) {
   const parsed = paramsSchema.safeParse(await params);
   if (!parsed.success) notFound();
-  const [detail, values, alts] = await Promise.all([
+  const team = await getSelectedTeam();
+  const [label, detail, values, alts] = await Promise.all([
+    leagueLabel(team),
     getPlayerDetail(parsed.data.id),
     getMarketValues(CURRENT_TEAM.slug),
     getAlternatives(CURRENT_TEAM.slug),
@@ -69,8 +76,13 @@ export default async function JugadorPage({ params }: PageProps) {
   };
   const played = log.filter((g) => (g.line.minutes ?? 0) > 0).length;
   // Lo que dicen los modelos de este jugador (si tiene minutos suficientes para entrar).
-  const value = values.ok ? values.data.rows.find((r) => r.playerId === player.playerId) : undefined;
-  const style = alts.ok ? alts.data.styles.find((s) => s.playerId === player.playerId) : undefined;
+  // Sin valor esperado (liga sin valores) o sin perfil, no hay tarjeta que mostrar.
+  const value = values.ok
+    ? values.data.rows.find((r) => r.playerId === player.playerId && r.actual !== null)
+    : undefined;
+  const style = alts.ok
+    ? alts.data.styles.find((s) => s.playerId === player.playerId && s.label !== 'Sin datos')
+    : undefined;
   const best = alts.ok
     ? alts.data.alternatives
         .filter((a) => a.playerId === player.playerId && a.section === 'externo')
@@ -145,10 +157,10 @@ export default async function JugadorPage({ params }: PageProps) {
 
       <ConclusionCards
         items={conclusions}
-        basis={`Percentil entre los ${String(pool.length)} jugadores de Boca con al menos el 25 % de los minutos del más usado; los conteos se comparan cada 36 minutos.`}
+        basis={`Percentil entre los ${String(pool.length)} jugadores de ${team.isBoca ? 'Boca' : team.name} con al menos el 25 % de los minutos del más usado; los conteos se comparan cada 36 minutos.`}
       />
 
-      {value || style ? (
+      {value || style || best ? (
         <section aria-labelledby="modelos" className="grid gap-3">
           <h2 id="modelos" className="text-xl font-bold">
             Lo que dicen los modelos
@@ -192,7 +204,7 @@ export default async function JugadorPage({ params }: PageProps) {
                 Ver su análisis en Valor
               </Link>
             ) : null}
-            {style ? (
+            {style || best ? (
               <Link href={`/alternativas?jugador=${String(player.playerId)}`} className="chip focus-ring">
                 Ver sus alternativas
               </Link>
@@ -206,7 +218,7 @@ export default async function JugadorPage({ params }: PageProps) {
           Todas sus estadísticas
         </h2>
         <p className="text-sm text-muted">
-          Liga Nacional 2026-27. Percentil 100 = el mejor del grupo según el sentido de cada estadística.
+          {label}. Percentil 100 = el mejor del grupo según el sentido de cada estadística.
         </p>
         {sets.map((set, i) => (
           <details key={set.id} className="detail-block" open={i === 0}>
@@ -258,87 +270,94 @@ export default async function JugadorPage({ params }: PageProps) {
         ))}
       </section>
 
-      <section aria-labelledby="partidos" className="grid gap-3">
-        <h2 id="partidos" className="text-xl font-bold">
-          Sus partidos ({played} jugados de {log.length} en la planilla)
-        </h2>
-        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe) */}
-        <div className="data-table-wrap" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
-          <table className="data-table tabular">
-            <caption className="sr-only">Partidos de {player.name}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Rival</th>
-                <th scope="col">Resultado</th>
-                <th scope="col">Rol</th>
-                <th scope="col">Min</th>
-                <th scope="col">Pts</th>
-                <th scope="col">RT</th>
-                <th scope="col">Ast</th>
-                <th scope="col">Rob</th>
-                <th scope="col">Tap</th>
-                <th scope="col">Pér</th>
-                <th scope="col" title="Tiros de campo convertidos-intentados">
-                  TC
-                </th>
-                <th scope="col">3P</th>
-                <th scope="col">TL</th>
-                <th scope="col">Val</th>
-                <th scope="col">+/-</th>
-              </tr>
-            </thead>
-            <tbody>
-              {log.map(({ game, line }) => {
-                const won = game.pointsFor > game.pointsAgainst;
-                return (
-                  <tr key={game.id} data-highlight={won || undefined}>
-                    <th scope="row">
-                      <Link href={`/partido/${String(game.id)}`} className="focus-ring hover:underline">
-                        {day(game.date)}
-                      </Link>
-                    </th>
-                    <td className="text-left">
-                      {game.isHome ? 'vs' : 'en'} {game.opponent}
-                    </td>
-                    <td className="text-left">
-                      {won ? 'G' : 'P'} {game.pointsFor}-{game.pointsAgainst}
-                    </td>
-                    <td className="text-left">
-                      {line.started ? 'Titular' : (line.minutes ?? 0) > 0 ? 'Suplente' : 'No entró'}
-                    </td>
-                    <td>{formatNumber(line.minutes, 1)}</td>
-                    <td className="font-bold">{line.pts}</td>
-                    <td>{line.reb}</td>
-                    <td>{line.ast}</td>
-                    <td>{line.stl}</td>
-                    <td>{line.blk}</td>
-                    <td>{line.tov}</td>
-                    <td>
-                      {(line.fg2m ?? 0) + (line.fg3m ?? 0)}-{(line.fg2a ?? 0) + (line.fg3a ?? 0)}
-                    </td>
-                    <td>
-                      {line.fg3m}-{line.fg3a}
-                    </td>
-                    <td>
-                      {line.ftm}-{line.fta}
-                    </td>
-                    <td>{line.efficiency}</td>
-                    <td>
-                      {line.plus_minus !== null && line.plus_minus > 0
-                        ? `+${String(line.plus_minus)}`
-                        : line.plus_minus}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {log.length > 0 ? (
+        <section aria-labelledby="partidos" className="grid gap-3">
+          <h2 id="partidos" className="text-xl font-bold">
+            Sus partidos ({played} jugados de {log.length} en la planilla)
+          </h2>
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe) */}
+          <div className="data-table-wrap" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
+            <table className="data-table tabular">
+              <caption className="sr-only">Partidos de {player.name}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Rival</th>
+                  <th scope="col">Resultado</th>
+                  <th scope="col">Rol</th>
+                  <th scope="col">Min</th>
+                  <th scope="col">Pts</th>
+                  <th scope="col">RT</th>
+                  <th scope="col">Ast</th>
+                  <th scope="col">Rob</th>
+                  <th scope="col">Tap</th>
+                  <th scope="col">Pér</th>
+                  <th scope="col" title="Tiros de campo convertidos-intentados">
+                    TC
+                  </th>
+                  <th scope="col">3P</th>
+                  <th scope="col">TL</th>
+                  <th scope="col">Val</th>
+                  <th scope="col">+/-</th>
+                </tr>
+              </thead>
+              <tbody>
+                {log.map(({ game, line }) => {
+                  const won = game.pointsFor > game.pointsAgainst;
+                  return (
+                    <tr key={game.id} data-highlight={won || undefined}>
+                      <th scope="row">
+                        <Link href={`/partido/${String(game.id)}`} className="focus-ring hover:underline">
+                          {day(game.date)}
+                        </Link>
+                      </th>
+                      <td className="text-left">
+                        {game.isHome ? 'vs' : 'en'} {game.opponent}
+                      </td>
+                      <td className="text-left">
+                        {won ? 'G' : 'P'} {game.pointsFor}-{game.pointsAgainst}
+                      </td>
+                      <td className="text-left">
+                        {line.started ? 'Titular' : (line.minutes ?? 0) > 0 ? 'Suplente' : 'No entró'}
+                      </td>
+                      <td>{formatNumber(line.minutes, 1)}</td>
+                      <td className="font-bold">{line.pts}</td>
+                      <td>{line.reb}</td>
+                      <td>{line.ast}</td>
+                      <td>{line.stl}</td>
+                      <td>{line.blk}</td>
+                      <td>{line.tov}</td>
+                      <td>
+                        {(line.fg2m ?? 0) + (line.fg3m ?? 0)}-{(line.fg2a ?? 0) + (line.fg3a ?? 0)}
+                      </td>
+                      <td>
+                        {line.fg3m}-{line.fg3a}
+                      </td>
+                      <td>
+                        {line.ftm}-{line.fta}
+                      </td>
+                      <td>{line.efficiency}</td>
+                      <td>
+                        {line.plus_minus !== null && line.plus_minus > 0
+                          ? `+${String(line.plus_minus)}`
+                          : line.plus_minus}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <p className="under-construction text-muted">Sin datos partido a partido de este jugador.</p>
+      )}
       <p className="text-xs text-muted">
-        Fuente: Liga Nacional de Básquet (box score y ficha oficial), Wikipedia (posición, altura, peso y nacionalidad),
-        cálculo propio.
+        Fuente:{' '}
+        {team.isBoca
+          ? 'Liga Nacional de Básquet (box score y ficha oficial), Wikipedia (posición, altura, peso y nacionalidad), cálculo propio'
+          : ARCHIVE_SOURCE}
+        .
       </p>
       <StatsLab
         analyses={playerAnalyses(

@@ -3,6 +3,7 @@ import 'server-only';
 import type { BreakdownPoint } from '@/lib/compare/breakdown';
 import { type PlayerPosition, positionOf } from '@/lib/compare/compare';
 import { type DataResult, fetchAll } from '@/lib/data/players';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { createApiClient } from '@/lib/supabase/server';
 
 function fail(cause: unknown): { ok: false; code: 'PEL-DB-001'; detail: string } {
@@ -12,6 +13,8 @@ function fail(cause: unknown): { ok: false; code: 'PEL-DB-001'; detail: string }
 /** Posición de cada jugador del plantel (Wikipedia), con su zona (exterior, ala o interior). */
 export async function getPlayerPositions(): Promise<DataResult<PlayerPosition[]>> {
   try {
+    // El archivo no publica posiciones.
+    if (!(await getSelectedTeam()).isBoca) return { ok: true, data: [] };
     const { data, error } = await createApiClient()
       .from('player_bio')
       .select('player_id, position_raw')
@@ -36,6 +39,10 @@ export async function getBreakdown(
   playerIds: readonly number[],
 ): Promise<DataResult<{ lastDate: string; series: Record<number, BreakdownPoint[]> }>> {
   try {
+    // Ni el detalle por partido de cada jugador (capa privada): el desglose queda sin datos.
+    if (!(await getSelectedTeam()).isBoca) {
+      return { ok: true, data: { lastDate: '', series: Object.fromEntries(playerIds.map((p) => [p, []])) } };
+    }
     const api = createApiClient();
     const [last, lineup, ...series] = await Promise.all([
       api.from('boca_game').select('game_date').order('game_date', { ascending: false }).limit(1),

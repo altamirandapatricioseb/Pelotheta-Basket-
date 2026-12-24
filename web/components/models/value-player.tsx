@@ -67,9 +67,12 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
     running = log ? running * (1 + e.value) : running + e.value;
     steps.push({ label: e.label, value: running, change: e.value });
   }
-  const squad = [...rows].filter((r) => r.residualPct !== null).sort((a, b) => (a.residualPct ?? 0) - (b.residualPct ?? 0));
+  const squad = [...rows]
+    .filter((r) => r.residualPct !== null)
+    .sort((a, b) => (a.residualPct ?? 0) - (b.residualPct ?? 0));
   const comparables = row.detail.comparables;
-  const fmtEffect = (v: number) => (log ? `${v >= 0 ? '+' : '−'}${dec1(Math.abs(v) * 100)} %` : `${v >= 0 ? '+' : '−'}${dec1(Math.abs(v))} min`);
+  const fmtEffect = (v: number) =>
+    log ? `${v >= 0 ? '+' : '−'}${dec1(Math.abs(v) * 100)} %` : `${v >= 0 ? '+' : '−'}${dec1(Math.abs(v))} min`;
   const outOfSample = row.detail.oos;
 
   return (
@@ -127,7 +130,10 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
             source={SOURCE}
             updated={run.trainedAt}
             coverage="Cada barra: cuánto mueve lo esperado frente al jugador promedio de la liga"
-            table={{ head: ['Característica', 'Aporte', 'p del coeficiente'], rows: effects.map((e) => [e.label, e.value, e.p]) }}
+            table={{
+              head: ['Característica', 'Aporte', 'p del coeficiente'],
+              rows: effects.map((e) => [e.label, e.value, e.p]),
+            }}
           >
             <BarChart
               labels={effects.map((e) => e.label)}
@@ -184,13 +190,22 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
             source={SOURCE}
             updated={run.trainedAt}
             coverage="Arriba de la diagonal juegan más de lo que su producción justifica; abajo, menos (los «baratos» de Moneyball)"
-            table={{ head: ['Jugador', 'Club', 'Real', 'Esperado'], rows: cloud.map((c) => [c.name, c.team, c.actual, c.predicted]) }}
+            table={{
+              head: ['Jugador', 'Club', 'Real', 'Esperado'],
+              rows: cloud.map((c) => [c.name, c.team, c.actual, c.predicted]),
+            }}
           >
             <ScatterChart
               points={[
                 ...cloud
                   .filter((c) => !c.own)
-                  .map((c) => ({ x: c.predicted, y: c.actual, label: `${c.name} (${c.team})`, slot: 4 as const, size: 0.3 })),
+                  .map((c) => ({
+                    x: c.predicted,
+                    y: c.actual,
+                    label: `${c.name} (${c.team})`,
+                    slot: 4 as const,
+                    size: 0.3,
+                  })),
                 ...rows.map((r) => ({
                   x: r.predicted ?? 0,
                   y: r.actual ?? 0,
@@ -229,7 +244,12 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
               highlight={0}
               series={[
                 { id: 'real', label: 'Real', slot: 1, values: [row.actual, ...comparables.map((c) => c.value)] },
-                { id: 'esp', label: 'Esperado', slot: 2, values: [row.predicted, ...comparables.map((c) => c.predicted)] },
+                {
+                  id: 'esp',
+                  label: 'Esperado',
+                  slot: 2,
+                  values: [row.predicted, ...comparables.map((c) => c.predicted)],
+                },
               ]}
               label={`${row.name} y los jugadores de la liga que producen parecido`}
             />
@@ -259,7 +279,10 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
             source={SOURCE}
             updated={run.trainedAt}
             coverage={`Barras: cuántos jugadores tienen cada error (real − esperado). Línea: lo que daría una normal; si se parecen, los intervalos son confiables. Desvío del error: ${u(num(run.metrics.residual_sd))}`}
-            table={{ head: ['Desde', 'Hasta', 'Jugadores', 'Normal'], rows: hist.map((h) => [h.from, h.to, h.count, h.normal]) }}
+            table={{
+              head: ['Desde', 'Hasta', 'Jugadores', 'Normal'],
+              rows: hist.map((h) => [h.from, h.to, h.count, h.normal]),
+            }}
           >
             <BarChart
               labels={hist.map((h) => `${dec1(h.from)} a ${dec1(h.to)}`)}
@@ -281,7 +304,14 @@ export function ValuePlayer({ run, row, rows, coefs }: Props) {
             { id: 'name', label: 'Jugador', value: (c) => c.name },
             { id: 'team', label: 'Club', value: (c) => c.team },
             { id: 'age', label: 'Edad', numeric: true, value: (c) => c.age },
-            { id: 'real', label: 'Real', numeric: true, help: 'Lo que juega en su club.', value: (c) => c.value, render: (c) => u(c.value) },
+            {
+              id: 'real',
+              label: 'Real',
+              numeric: true,
+              help: 'Lo que juega en su club.',
+              value: (c) => c.value,
+              render: (c) => u(c.value),
+            },
             {
               id: 'pred',
               label: 'Esperado',

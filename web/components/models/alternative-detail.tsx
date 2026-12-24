@@ -38,7 +38,9 @@ function percentile(z: number): number {
   // Aproximación de Abramowitz y Stegun de la función error (error < 1,5 · 10⁻⁷).
   const x = Math.abs(z) / Math.SQRT2;
   const t = 1 / (1 + 0.3275911 * x);
-  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  const erf =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
   return 50 * (1 + Math.sign(z) * erf);
 }
 
@@ -47,15 +49,7 @@ const mean = (xs: (number | null | undefined)[]) => {
   return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
 };
 
-export function AlternativeDetail({
-  run,
-  target,
-  targetValue,
-  targetAge,
-  targetMinutes,
-  options,
-  chosen,
-}: Props) {
+export function AlternativeDetail({ run, target, targetValue, targetAge, targetMinutes, options, chosen }: Props) {
   const features = (Array.isArray(run.params.features) ? run.params.features : []) as { id: string; label: string }[];
   const pair = chosen.members.length > 1;
   const name = optionName(chosen);
@@ -166,14 +160,18 @@ export function AlternativeDetail({
       <Section
         id="graficos"
         title="La comparación"
-        intro="Los percentiles se calculan contra toda la Liga Nacional: 80 quiere decir que supera al 80 % de los jugadores de la liga en esa estadística."
+        intro="Los percentiles se calculan contra toda la liga: 80 quiere decir que supera al 80 % de los jugadores de la liga en esa estadística."
       >
         <div className="chart-grid-layout">
           <ChartCard
             id="alt-perfil"
             number="D1"
             title={`Perfil: ${target.name} contra ${name}`}
-            source={SOURCE}
+            source={
+              run.params.archivo
+                ? 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br), cálculo propio cada 36 minutos'
+                : SOURCE
+            }
             updated={run.trainedAt}
             coverage="Percentil contra la liga en cada estadística (0 a 100)"
             table={{
@@ -195,7 +193,11 @@ export function AlternativeDetail({
             id="alt-gana-pierde"
             number="D2"
             title="Qué se gana y qué se pierde con el cambio"
-            source={SOURCE}
+            source={
+              run.params.archivo
+                ? 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br), cálculo propio cada 36 minutos'
+                : SOURCE
+            }
             updated={run.trainedAt}
             coverage="Positivo: la alternativa hace más que el que se va. En desvíos de la liga: 1 = un jugador típicamente más alto"
             table={{
@@ -215,7 +217,11 @@ export function AlternativeDetail({
             id="alt-diferencias"
             number="D3"
             title="Dónde está la diferencia"
-            source={SOURCE}
+            source={
+              run.params.archivo
+                ? 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br), cálculo propio cada 36 minutos'
+                : SOURCE
+            }
             updated={run.trainedAt}
             coverage="Qué parte de la distancia total entre los dos aporta cada estadística"
             table={{
@@ -242,7 +248,11 @@ export function AlternativeDetail({
             id="alt-moneyball"
             number="D4"
             title={`Moneyball: minutos contra parecido de las opciones para ${target.name}`}
-            source={SOURCE}
+            source={
+              run.params.archivo
+                ? 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br), cálculo propio cada 36 minutos'
+                : SOURCE
+            }
             updated={run.trainedAt}
             coverage="Lo ideal está arriba a la izquierda: muy parecido y poco usado por su club (más fácil y barato de conseguir)"
             table={{

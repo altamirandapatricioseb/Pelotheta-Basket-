@@ -139,7 +139,7 @@ def manual_values(players: Sequence[dict[str, Any]], warnings: list[str]) -> dic
     """
     if not VALUES_CSV.exists():
         return {}
-    keys = {}
+    keys: dict[str, str] = {}
     for p in players:
         for n in (p["name"], p["box_name"]):
             keys.setdefault(norm(n), p["source_player_id"])

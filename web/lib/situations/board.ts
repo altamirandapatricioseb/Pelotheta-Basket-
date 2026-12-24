@@ -9,11 +9,12 @@ export interface SituationRow {
   w: number;
   l: number;
   winPct: number;
-  pf: number;
-  pa: number;
-  margin: number;
-  /** Base de Boca en toda la temporada para cada métrica. */
-  base: { winPct: number; pf: number; pa: number; margin: number };
+  /** null cuando la fuente solo publica el récord. */
+  pf: number | null;
+  pa: number | null;
+  margin: number | null;
+  /** Base del club en toda la temporada para cada métrica. */
+  base: { winPct: number; pf: number | null; pa: number | null; margin: number | null };
   delta: number;
   /** Promedio de estadísticas del partido en esos partidos y en toda la temporada. */
   stats: Record<string, number>;
@@ -105,9 +106,10 @@ export function headline(
 ): { value: number; base: number; diff: number; better: boolean } {
   const pick: Record<MainMetric, [number, number]> = {
     win_pct: [row.winPct, row.base.winPct],
-    margin: [row.margin, row.base.margin],
-    pf: [row.pf, row.base.pf],
-    pa: [row.pa, row.base.pa],
+    // Las tarjetas sin puntos (archivo) destacan siempre el % de victorias.
+    margin: [row.margin ?? 0, row.base.margin ?? 0],
+    pf: [row.pf ?? 0, row.base.pf ?? 0],
+    pa: [row.pa ?? 0, row.base.pa ?? 0],
   };
   const [value, base] = pick[metric];
   const diff = value - base;
@@ -144,6 +146,7 @@ export function sortCards(cards: readonly SituationCard[], mode: CardSort): Situ
 
 /** Estadísticas del partido que pueden mostrar las filas. `better`: si más alto es mejor (null: estilo). */
 export const MATCH_STATS: Record<string, { label: string; percent: boolean; better: boolean | null }> = {
+  net_rating: { label: 'Net Rating', percent: false, better: true },
   efg: { label: 'eFG%', percent: true, better: true },
   tov_pct: { label: 'TOV%', percent: true, better: false },
   orb_pct_team: { label: 'ORB%', percent: true, better: true },

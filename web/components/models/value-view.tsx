@@ -12,6 +12,42 @@ interface Props {
   coefs: CoefRow[];
 }
 
+/** Las demás ligas no publican valores de mercado: quedan los rendimientos, con el valor vacío. */
+function NoValues({ rows }: { rows: ValueRow[] }) {
+  const stat = (id: string, label: string, get: (r: ValueRow) => number | null) => ({
+    id,
+    label,
+    numeric: true,
+    value: get,
+    render: (r: ValueRow) => dec1(get(r)),
+  });
+  return (
+    <div className="grid gap-10">
+      <Section
+        id="plantel"
+        title="El plantel"
+        intro="Rendimiento cada 36 minutos. El valor de mercado va sin datos: no hay valores publicados de esta liga, y por eso tampoco hay regresión."
+      >
+        <SortableTable
+          caption="Rendimiento y valor de cada jugador"
+          rows={[...rows].sort((a, b) => (b.detail.minutes ?? 0) - (a.detail.minutes ?? 0))}
+          rowKey={(r) => String(r.playerId)}
+          columns={[
+            { id: 'name', label: 'Jugador', value: (r) => r.name },
+            { id: 'games', label: 'PJ', numeric: true, value: (r) => r.detail.games },
+            { id: 'min', label: 'Min', numeric: true, value: (r) => r.detail.minutes },
+            stat('pts', 'Pts/36', (r) => r.features.pts ?? null),
+            stat('reb', 'Reb/36', (r) => r.features.reb ?? null),
+            stat('ast', 'Ast/36', (r) => r.features.ast ?? null),
+            stat('ts', 'TS%', (r) => (r.features.ts === undefined ? null : r.features.ts * 100)),
+            { id: 'value', label: 'Valor de mercado', value: () => null, render: () => 'sin datos' },
+          ]}
+        />
+      </Section>
+    </div>
+  );
+}
+
 export function ValueView({ run, rows, coefs }: Props) {
   if (!run || run.status !== 'ok' || rows.length === 0) {
     return (
@@ -21,6 +57,7 @@ export function ValueView({ run, rows, coefs }: Props) {
       />
     );
   }
+  if (run.params.archivo) return <NoValues rows={rows} />;
   const m = run.metrics;
   const unit = unitOf(run);
   const u = (v: number | null | undefined) => inUnit(v, unit);

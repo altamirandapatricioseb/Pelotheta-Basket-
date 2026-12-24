@@ -87,9 +87,7 @@ export function normCdf(x: number, sd = 1): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(z));
   const erf =
     1 -
-    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
-      t *
-      Math.exp(-z * z);
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
   return 0.5 * (1 + Math.sign(z) * erf);
 }
 
@@ -100,7 +98,12 @@ export function marginBins(margin: number, sd: number, width = 5, edge = 30) {
     const a = lo === -edge ? -Infinity : lo;
     const b = lo + width >= edge ? Infinity : lo + width;
     const p = normCdf(b - margin, sd) - normCdf(a - margin, sd);
-    const label = lo === -edge ? `≤ ${String(lo + width)}` : lo + width >= edge ? `${String(lo)}+` : `${String(lo)} a ${String(lo + width)}`;
+    const label =
+      lo === -edge
+        ? `≤ ${String(lo + width)}`
+        : lo + width >= edge
+          ? `${String(lo)}+`
+          : `${String(lo)} a ${String(lo + width)}`;
     out.push({ label, p, win: lo >= 0 });
   }
   return out;

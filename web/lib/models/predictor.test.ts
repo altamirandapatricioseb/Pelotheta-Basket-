@@ -4,7 +4,13 @@ import { average, marginBins, normCdf, points, PROFILE_KEYS, type Profile, simul
 
 const club = (name: string, att: number, dfn: number): Profile => ({
   name,
-  values: { ...(Object.fromEntries(PROFILE_KEYS.map((k) => [k, 0])) as Profile['values']), att, dfn, elo: 1500, form: 0.5 },
+  values: {
+    ...(Object.fromEntries(PROFILE_KEYS.map((k) => [k, 0])) as Profile['values']),
+    att,
+    dfn,
+    elo: 1500,
+    form: 0.5,
+  },
   estimated: false,
   count: 1,
 });

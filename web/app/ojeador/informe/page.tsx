@@ -8,6 +8,8 @@ import { type ReportStatRow, ScoutReportView } from '@/components/models/scout-r
 import { CURRENT_TEAM } from '@/config/teams';
 import { getCatalog } from '@/lib/data/catalog';
 import { loadScouting } from '@/lib/data/scouting';
+import { requireLiveSeason } from '@/lib/selected-season';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { priceCurves } from '@/lib/models/analyses';
 import { GROUPS, type Group, median, MIN_LEAGUE, scoutReports, STARTERS } from '@/lib/models/scouting';
 import { type PlayerRow, playerValue, rankAndPercentile } from '@/lib/stats/catalog';
@@ -58,7 +60,9 @@ const row = (p: Source): PlayerRow => ({
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export default async function InformePage({ searchParams }: PageProps) {
+  await requireLiveSeason();
   const raw = await searchParams;
+  const team = await getSelectedTeam();
   const name = first(raw.jugador);
   const club = first(raw.club);
   if (!name || !club) notFound();
@@ -66,7 +70,7 @@ export default async function InformePage({ searchParams }: PageProps) {
   if (!loaded.ok || !catalog.ok) {
     return (
       <div className="grid gap-6">
-        <ModelHeader title="Informe de ojeador" subtitle={CURRENT_TEAM.name} />
+        <ModelHeader title="Informe de ojeador" subtitle={team.name} />
         <ErrorNotice code="PEL-DB-001" />
       </div>
     );
@@ -75,6 +79,16 @@ export default async function InformePage({ searchParams }: PageProps) {
   const report = scoutReports(market, needs, Infinity, unit).find(
     (r) => r.player.name === name && r.player.team === club,
   );
+  if (!report && !team.isBoca) {
+    return (
+      <div className="grid gap-6">
+        <ModelHeader title={name} subtitle={`Informe de ojeador · ${club} · para ${team.name}`} />
+        <p className="under-construction text-muted">
+          Sin datos: el informe compara por posición y el archivo de esta liga no publica posiciones, edades ni valores.
+        </p>
+      </div>
+    );
+  }
   if (!report) notFound();
   const group = report.group;
 
@@ -123,12 +137,12 @@ export default async function InformePage({ searchParams }: PageProps) {
       </Link>
       <ModelHeader
         title={report.player.name}
-        subtitle={`Informe de ojeador · ${report.player.team} · ${group} · para ${CURRENT_TEAM.name}`}
+        subtitle={`Informe de ojeador · ${report.player.team} · ${group} · para ${team.name}`}
       />
       <ScoutReportView
         report={report}
         rows={rows}
-        team={CURRENT_TEAM.name}
+        team={team.name}
         starters={starters.map((p) => p.name)}
         leaguePeers={peers.length}
         unit={unit}

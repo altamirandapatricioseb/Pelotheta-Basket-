@@ -8,7 +8,6 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sources import http_client
 from sources.http_client import FetchError, PoliteClient, mask_url
 
 
@@ -41,7 +40,7 @@ def test_pausa_minima_no_se_puede_bajar() -> None:
 
 
 def test_cache_evita_repetir_requests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_client.time, "sleep", lambda _s: None)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
     calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -58,14 +57,14 @@ def test_cache_evita_repetir_requests(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 def test_respeta_robots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_client.time, "sleep", lambda _s: None)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
     client = make_client(tmp_path, httpx.MockTransport(lambda r: robots_ok(r) or httpx.Response(200)))
     with pytest.raises(FetchError):
         client.get("https://ejemplo.com/privado/x")
 
 
 def test_bloquea_redireccion_a_otro_dominio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_client.time, "sleep", lambda _s: None)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
 
     def handler(request: httpx.Request) -> httpx.Response:
         return robots_ok(request) or httpx.Response(302, headers={"location": "https://malo.net/x"})
@@ -76,7 +75,7 @@ def test_bloquea_redireccion_a_otro_dominio(tmp_path: Path, monkeypatch: pytest.
 
 
 def test_las_claves_en_headers_no_se_guardan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_client.time, "sleep", lambda _s: None)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
     client = make_client(
         tmp_path, httpx.MockTransport(lambda r: robots_ok(r) or httpx.Response(200, text="ok"))
     )
@@ -87,7 +86,7 @@ def test_las_claves_en_headers_no_se_guardan(tmp_path: Path, monkeypatch: pytest
 
 def test_espera_entre_requests_al_mismo_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps: list[float] = []
-    monkeypatch.setattr(http_client.time, "sleep", sleeps.append)
+    monkeypatch.setattr("time.sleep", sleeps.append)
     client = PoliteClient(source="prueba", cache_dir=tmp_path, manifest_path=tmp_path / "m.jsonl")
     client._wait_turn("ejemplo.com")  # primera request: no espera
     client._wait_turn("ejemplo.com")  # segunda, enseguida: espera casi 3 s

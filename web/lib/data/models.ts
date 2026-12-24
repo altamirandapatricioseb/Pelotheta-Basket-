@@ -1,7 +1,9 @@
 import 'server-only';
 
+import { archiveAlternatives, archiveModelRun, archivePredictions, archiveValues } from '@/lib/data/archive/models';
 import type { Json } from '@/lib/database.types';
 import type { DataResult } from '@/lib/data/players';
+import { getSelectedTeam, type SelectedTeam } from '@/lib/selected-team';
 import { createApiClient } from '@/lib/supabase/server';
 
 // Lecturas de los modelos (interfaces Valor, Alternativas y Predictor y el panel Probabilidad de Equipo).
@@ -16,6 +18,17 @@ const obj = (v: Json | null): Record<string, Json> =>
 const nums = (v: Json | null): Record<string, number> =>
   Object.fromEntries(Object.entries(obj(v)).filter((e): e is [string, number] => typeof e[1] === 'number'));
 
+/** Los demás clubes leen del Parquet con la misma forma; `team` (el slug) es solo de la base de Boca. */
+async function fromArchive<T>(read: (team: SelectedTeam) => Promise<T>): Promise<DataResult<T> | null> {
+  const team = await getSelectedTeam();
+  if (team.isBoca) return null;
+  try {
+    return { ok: true, data: await read(team) };
+  } catch (cause) {
+    return fail(cause);
+  }
+}
+
 export type ModelName = 'valor_mercado' | 'alternativas' | 'predictor_partido';
 
 export interface ModelRun {
@@ -29,6 +42,8 @@ export interface ModelRun {
 }
 
 export async function getModelRun(team: string, model: ModelName): Promise<DataResult<ModelRun | null>> {
+  const archive = await fromArchive((t) => archiveModelRun(t, model));
+  if (archive) return archive;
   try {
     const { data, error } = await createApiClient()
       .from('model_run')
@@ -133,6 +148,8 @@ export interface CoefRow {
 }
 
 export async function getMarketValues(team: string): Promise<DataResult<{ rows: ValueRow[]; coefs: CoefRow[] }>> {
+  const archive = await fromArchive(archiveValues);
+  if (archive) return archive;
   try {
     const client = createApiClient();
     const [pred, coef] = await Promise.all([
@@ -259,6 +276,8 @@ function members(v: Json | null): AlternativeMember[] {
 export async function getAlternatives(
   team: string,
 ): Promise<DataResult<{ styles: StyleRow[]; alternatives: AlternativeRow[] }>> {
+  const archive = await fromArchive(archiveAlternatives);
+  if (archive) return archive;
   try {
     const client = createApiClient();
     const [st, alt] = await Promise.all([
@@ -324,8 +343,11 @@ export interface Prediction {
   date: string | null;
   home: string;
   away: string;
-  ptsHome: number;
-  ptsAway: number;
+  /** null cuando la fuente solo publica el margen (archivo Parquet). */
+  ptsHome: number | null;
+  ptsAway: number | null;
+  /** Margen esperado del local. */
+  expMargin: number;
   pHome: number;
   pAway: number;
   marginSd: number;
@@ -342,8 +364,11 @@ export interface Strength {
   league: string | null;
   estimated: boolean;
   games: number;
-  pointsFor: number;
-  pointsAgainst: number;
+  pointsFor: number | null;
+  pointsAgainst: number | null;
+  /** Solo en el archivo Parquet. */
+  srs?: number | null;
+  pythag?: number | null;
   profile: Record<string, number>;
   elo: number | null;
   form: number | null;
@@ -352,6 +377,8 @@ export interface Strength {
 export async function getPredictions(
   team: string,
 ): Promise<DataResult<{ predictions: Prediction[]; strengths: Strength[] }>> {
+  const archive = await fromArchive(archivePredictions);
+  if (archive) return archive;
   try {
     const client = createApiClient();
     const [pr, st] = await Promise.all([
@@ -365,7 +392,9 @@ export async function getPredictions(
         .limit(1000),
       client
         .from('team_strength')
-        .select('team_name, competition, country, league, estimated, games, points_for, points_against, profile, elo, form')
+        .select(
+          'team_name, competition, country, league, estimated, games, points_for, points_against, profile, elo, form',
+        )
         .eq('team_slug', team)
         .limit(1000),
     ]);
@@ -385,6 +414,7 @@ export async function getPredictions(
                   away: r.away_team,
                   ptsHome: r.pts_home ?? 0,
                   ptsAway: r.pts_away ?? 0,
+                  expMargin: (r.pts_home ?? 0) - (r.pts_away ?? 0),
                   pHome: r.p_home ?? 0,
                   pAway: r.p_away ?? 0,
                   marginSd: r.margin_sd ?? 12,
@@ -432,6 +462,8 @@ export interface StatTest {
 }
 
 export async function getStatTests(team: string): Promise<DataResult<StatTest[]>> {
+  const archive = await fromArchive(() => Promise.resolve([]));
+  if (archive) return archive;
   try {
     const { data, error } = await createApiClient()
       .from('stat_test')

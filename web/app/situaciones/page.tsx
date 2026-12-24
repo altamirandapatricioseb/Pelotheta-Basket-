@@ -4,10 +4,11 @@ import type { Metadata } from 'next';
 
 import { SituationsBoard } from '@/components/situations/board';
 import { getSituations } from '@/lib/data/situations';
+import { getSelectedTeam } from '@/lib/selected-team';
 
 export const metadata: Metadata = {
   description:
-    'Más de 100 situaciones de partido de Boca Juniors básquet: qué pasa cuando gana al descanso, cuando convierte 10 triples, de visitante, según el rival o cuando un jugador anota 20.',
+    'Más de 100 situaciones de partido de básquet: qué pasa cuando el equipo gana al descanso, cuando convierte 10 triples, de visitante, según el rival o cuando un jugador anota 20.',
 };
 
 export default async function Page() {
@@ -23,6 +24,7 @@ export default async function Page() {
   return (
     <div className="grid gap-10">
       <SituationsBoard
+        team={(await getSelectedTeam()).short}
         cards={result.data.cards}
         matches={result.data.matches}
         baseWinPct={result.data.baseWinPct}
