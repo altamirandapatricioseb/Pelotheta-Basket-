@@ -99,13 +99,19 @@ export function ProbabilityPanel({ tests, updated }: { tests: StatTest[]; update
         }
         if (num(d.mean_home) !== null) {
           return (
-            <ChartCard key={t.id} {...common} coverage={`${String(num(d.n_home) ?? 0)} partidos de local y ${String(num(d.n_away) ?? 0)} de visitante`}>
+            <ChartCard
+              key={t.id}
+              {...common}
+              coverage={`${String(num(d.n_home) ?? 0)} partidos de local y ${String(num(d.n_away) ?? 0)} de visitante`}
+            >
               <BarChart
                 labels={['Local', 'Visitante']}
                 series={[{ id: 'm', label: 'Margen medio', slot: 1, values: [num(d.mean_home), num(d.mean_away)] }]}
                 label={`${t.title}: margen medio de local y de visitante`}
               />
-              <p className="text-sm">t = {dec2(t.statistic)} con {String(t.df ?? 'n/d')} grados de libertad.</p>
+              <p className="text-sm">
+                t = {dec2(t.statistic)} con {String(t.df ?? 'n/d')} grados de libertad.
+              </p>
               {footer}
             </ChartCard>
           );

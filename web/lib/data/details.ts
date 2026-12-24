@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { getArchiveMatches } from '@/lib/data/archive/team';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { type DataResult, getPlayers, getSets, type PlayerSummary, type StatSet } from '@/lib/data/players';
 import type { Database } from '@/lib/database.types';
 import type { SummaryColumn } from '@/lib/stats/summary-columns';
@@ -59,6 +61,35 @@ export interface GameDetail {
 /** Un partido de Boca: resultado, cuartos, box score de los dos equipos y sus estadísticas. null = no existe. */
 export async function getGameDetail(gameId: number): Promise<DataResult<GameDetail> | null> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      const [matches, sets] = await Promise.all([getArchiveMatches(team), getSets('equipo')]);
+      if (!sets.ok) return sets;
+      const toGame = (m: (typeof matches)[number]): GameSummary => ({
+        id: m.matchId,
+        date: m.date,
+        isHome: m.home,
+        opponent: m.opponent,
+        pointsFor: m.pointsFor,
+        pointsAgainst: m.pointsAgainst,
+        stats: m.stats,
+      });
+      const match = matches.find((m) => m.matchId === gameId);
+      if (!match) return null;
+      return {
+        ok: true,
+        data: {
+          game: toGame(match),
+          games: matches.map(toGame),
+          periods: match.periods,
+          // El box score no se publica (capa privada).
+          boca: [],
+          rival: [],
+          sets: sets.data.sets.filter((s) => s.scope === 'partido'),
+          columns: sets.data.columns,
+        },
+      };
+    }
     const client = createApiClient();
     const [games, periods, lines, sets] = await Promise.all([
       bocaGames(),
@@ -110,6 +141,29 @@ export interface PlayerDetail {
 /** Un jugador de Boca: ficha, todas sus estadísticas y sus partidos. null = no está en el plantel. */
 export async function getPlayerDetail(playerId: number): Promise<DataResult<PlayerDetail> | null> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      const [players, sets] = await Promise.all([getPlayers(), getSets('jugador')]);
+      if (!players.ok) return players;
+      if (!sets.ok) return sets;
+      const player = players.data.find((p) => p.playerId === playerId);
+      if (!player) return null;
+      return {
+        ok: true,
+        data: {
+          player,
+          fullName: null,
+          position: null,
+          heightCm: null,
+          nationality: null,
+          weightKg: null,
+          squad: players.data,
+          sets: sets.data.sets,
+          columns: sets.data.columns,
+          log: [],
+        },
+      };
+    }
     const client = createApiClient();
     const [players, sets, games, bio, lines] = await Promise.all([
       getPlayers(),

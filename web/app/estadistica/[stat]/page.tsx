@@ -10,7 +10,7 @@ import { getStatDetail } from '@/lib/data/desglosada';
 const paramsSchema = z.object({ stat: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/) });
 const searchSchema = z.object({
   entidad: z.enum(['jugador', 'equipo', 'rival']).catch('equipo'),
-  id: z.coerce.number().int().positive().max(1_000_000_000).optional().catch(undefined),
+  id: z.coerce.number().int().positive().max(10_000_000_000).optional().catch(undefined),
   // Solo una ruta interna de Comparar: nada de enlaces a otros sitios (14.3).
   volver: z
     .string()

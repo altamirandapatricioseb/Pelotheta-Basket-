@@ -1,3 +1,5 @@
+import { datasetDate } from '@/lib/data/parquet';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { createApiClient } from '@/lib/supabase/server';
 
 // GET /api/ultima-actualizacion (9.11 y 14.3): solo lee api.v_last_update, sin parámetros y sin
@@ -7,6 +9,12 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<Response> {
   try {
+    if (!(await getSelectedTeam()).isBoca) {
+      return Response.json(
+        { ok: true, lastSuccessAt: await datasetDate() },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     const { data, error } = await createApiClient()
       .from('v_last_update')
       .select('last_success_at')

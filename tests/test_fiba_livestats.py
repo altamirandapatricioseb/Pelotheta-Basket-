@@ -5,12 +5,14 @@ Partido mínimo: cinco por lado juegan los 40 minutos. Q1 09:30 L1 triple (3-0);
 
 from __future__ import annotations
 
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from pipeline.pbp import validate
 from sources import fiba_livestats
+from sources.http_client import PoliteClient
 from sources.lnb import ParseError
 
 
@@ -115,3 +117,41 @@ def test_fixture_toma_la_temporada_en_curso_y_solo_lo_terminado() -> None:
     assert (game.played_at.month, game.played_at.day, game.home_route) == (10, 21, "larranaga")
     assert (game.home_points, game.away_points, game.league) == (78, 80, "lub")
     assert game.home_team_id == int(fiba_livestats.stable_id("LARRAÑAGA"))  # el mismo id que el box score
+
+
+def test_suplementario_es_el_periodo_5_y_las_jugadas_van_por_reloj() -> None:
+    def play(clock: str, period: int, kind: str) -> dict[str, object]:
+        return {
+            "gt": clock,
+            "period": period,
+            "periodType": kind,
+            "actionType": "steal",
+            "success": 1,
+            "tno": 1,
+        }
+
+    newest_first = [
+        play("04:00", 1, "OVERTIME"),
+        play("06:00", 4, "REGULAR"),  # con más reloj pero anotada después: va antes
+        play("05:00", 4, "REGULAR"),
+    ]
+    events = fiba_livestats._events(newest_first, {"local": {}}, {"local": set()}, 600)
+    assert [(e.period, e.clock_s) for e in events] == [(4, 360), (4, 300), (5, 240)]
+
+
+def test_sin_anio_tambien_lee_todas_las_fases() -> None:
+    menu = '<a href="/schedule?phaseName=Fase+regular">R</a><a href="/schedule?phaseName=Playoffs">P</a>'
+
+    class Client:
+        def __init__(self) -> None:
+            self.phases: list[str] = []
+
+        def get(self, url: str, params: dict[str, str] | None = None, use_cache: bool = True) -> object:
+            if params:
+                self.phases.append(params["phaseName"])
+            return SimpleNamespace(status=200, text=lambda: _SCHEDULE + menu)
+
+    client = Client()
+    games = fiba_livestats.fetch_schedule(cast(PoliteClient, client), "lub")
+    assert client.phases == ["Fase regular", "Playoffs"]
+    assert len(games) == 1  # sin repetir el partido que sale en las dos

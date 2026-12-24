@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { datasetDate } from '@/lib/data/parquet';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { createApiClient } from '@/lib/supabase/server';
 
 export interface SourceStatus {
@@ -27,6 +29,19 @@ export type UpdateResult = { ok: true; sources: SourceStatus[]; history: Run[] }
 /** Estado de la última carga por fuente e historial de corridas (Interfaz 6, 9.11). */
 export async function getUpdates(): Promise<UpdateResult> {
   try {
+    if (!(await getSelectedTeam()).isBoca) {
+      // Los demás clubes se cargan con la exportación pública: solo se sabe cuándo se generó.
+      const date = await datasetDate();
+      const source = { lastStatus: 'ok', lastSuccessAt: date, lastRunFinishedAt: date, gamesAdded: null };
+      return {
+        ok: true,
+        sources: [
+          { source: 'global', isGlobal: true, ...source },
+          { source: 'archivo', isGlobal: false, ...source },
+        ],
+        history: [],
+      };
+    }
     const client = createApiClient();
     const [last, history] = await Promise.all([
       client

@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import os
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -22,7 +23,7 @@ NL = chr(10)
 NULLABLE_NOTE = "Las vistas no declaran nulabilidad: toda columna puede venir vacía (n/d)."
 
 
-def build(spec: dict, catalog: list[dict[str, str]]) -> str:
+def build(spec: dict[str, Any], catalog: list[dict[str, str]]) -> str:
     schemas = spec["components"]["schemas"]
     lines = [
         "# Diccionario de datos",

@@ -18,6 +18,7 @@ import unicodedata
 import zlib
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -29,10 +30,14 @@ BASE_URL = "https://fibalivestats.dcd.shared.geniussports.com"
 HOSTED_URL = "https://hosted.dcd.shared.geniussports.com"
 
 # Liga -> (organización en Genius Sports, nombre de la competición de cada temporada). La temporada en
-# curso es la competición de id más alto cuyo nombre encaja: no hay que tocar el código cada año.
+# curso es la competición de id más alto cuyo nombre encaja: no hay que tocar el código cada año. Las
+# pasadas se eligen por el primer año del nombre.
 # Chile (fdbch) no tiene todavía una «LNB 2026»: la 2025 figura con el nombre del sponsor.
 LEAGUES = {
-    "lub": ("fubb", re.compile(r"^(LUB \d\d/\d\d|Liga Uruguaya de Basquetbol \d{4}/\d{4})$")),
+    "lub": (
+        "fubb",
+        re.compile(r"^(LUB (\d\d/\d\d|\d{4}/\d{4})|Liga Uruguaya de Basquetbol \d{4}([-/]\d{4})?)$"),
+    ),
     "spb": ("spb", re.compile(r"^SPB ?\d{4}$")),
 }
 _MONTHS = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9,
@@ -141,6 +146,18 @@ def _periods(home: dict[str, Any], away: dict[str, Any]) -> list[PeriodScore]:
     return periods
 
 
+def _period(number: object, kind: object) -> int:
+    """El suplementario viene como período 1, 2… de tipo OVERTIME: acá es el 5, 6…"""
+    return int(str(number or 0)) + (4 if kind == "OVERTIME" else 0)
+
+
+def _order(raw: dict[str, Any]) -> tuple[int, bool, int]:
+    """Orden por reloj: el JSON deja fuera de lugar las jugadas que se anotaron tarde."""
+    action, sub = raw.get("actionType"), raw.get("subType")
+    end = (action, sub) in (("period", "end"), ("game", "end"))
+    return _period(raw.get("period"), raw.get("periodType")), end, -_seconds(raw.get("gt"))
+
+
 def _events(pbp: list[dict[str, Any]], ids: dict[str, dict[str, str]], starters: dict[str, set[str]],
             period_s: int) -> list[PbpEvent]:  # fmt: skip
     """Jugadas en orden cronológico con los tipos de la LNB.
@@ -157,9 +174,10 @@ def _events(pbp: list[dict[str, Any]], ids: dict[str, dict[str, str]], starters:
     def add(**fields: Any) -> None:
         events.append(PbpEvent(seq=len(events), **fields))
 
-    for raw in reversed(pbp):  # el JSON lista de la más nueva a la más vieja
+    # El JSON lista de la más nueva a la más vieja; a igual reloj se respeta ese orden.
+    for raw in sorted(reversed(pbp), key=_order):
         action, sub = str(raw.get("actionType", "")), str(raw.get("subType", ""))
-        period = int(raw.get("period") or 0) or None
+        period = _period(raw.get("period"), raw.get("periodType")) or None
         if period and period != current:
             # Período nuevo (el JSON no siempre trae «period start»): entran los que estaban en cancha.
             current = period
@@ -222,7 +240,7 @@ def parse_match(payload: object) -> MatchData:
             Shot(
                 team_id=box.team_id,
                 source_player_id=ids.get(str(s.get("pno"))),
-                period=int(s["per"]),
+                period=_period(s["per"], s.get("perType")),
                 shot_value=values[s["actionType"]],
                 made=bool(s["r"]),
                 x_pct=float(s["x"]),
@@ -247,14 +265,25 @@ def parse_match(payload: object) -> MatchData:
 # --- Fixture (páginas públicas de la competición) ------------------------------------------------
 
 
-def current_competition(html: str, league: str) -> int:
-    """Id de la competición de la temporada en curso, del desplegable de la página de fixture."""
+def _start_year(name: str) -> int:
+    """«LUB 26/27» -> 2026; «Liga Uruguaya de Basquetbol 2018-2019» -> 2018; «SPB2026» -> 2026."""
+    digits = re.findall(r"\d{4}|\d\d", name)[0]
+    return int(digits) if len(digits) == 4 else 2000 + int(digits)
+
+
+def current_competition(html: str, league: str, year: int | None = None) -> int:
+    """Id de la competición de la temporada en curso (o de la que empieza en `year`), del desplegable."""
     pattern = LEAGUES[league][1]
-    ids = [int(cid) for cid, name in re.findall(r'competition/(\d+)/schedule"\s*>([^<]+)<', html)
-           if pattern.match(name.strip())]  # fmt: skip
-    if not ids:
-        raise ParseError(f"{league}: sin competición en el fixture")
-    return max(ids)
+    found = [(int(cid), name.strip())
+             for cid, name in re.findall(r'competition/(\d+)/schedule"\s*>([^<]+)<', html)
+             if pattern.match(name.strip())]  # fmt: skip
+    if year is not None:
+        found = [(cid, name) for cid, name in found if _start_year(name) == year]
+        # «…2010» y «…2010-2011» conviven en el desplegable: vale la que nombra los dos años.
+        found = [(cid, name) for cid, name in found if re.search(r"\d[-/]\d", name)] or found
+    if not found:
+        raise ParseError(f"{league}: sin competición en el fixture" + (f" para {year}" if year else ""))
+    return max(cid for cid, _ in found)
 
 
 def _played_at(text: str) -> datetime:
@@ -278,7 +307,7 @@ def parse_schedule(html: str, league: str) -> list[FixtureGame]:
         home, away = names
         games.append(
             FixtureGame(
-                source_game_id=f"fls-{game_id}", played_at=_played_at(when.get_text(" ", strip=True)),
+                source_game_id=f"fls-{game_id:0>6}", played_at=_played_at(when.get_text(" ", strip=True)),
                 home_name=home, away_name=away,
                 home_team_id=int(stable_id(home)), away_team_id=int(stable_id(away)),  # como en _team
                 home_route=_route(home), away_route=_route(away),
@@ -293,14 +322,33 @@ def _route(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "equipo"
 
 
-def fetch_schedule(client: PoliteClient, league: str) -> list[FixtureGame]:
-    """Partidos terminados de la temporada en curso de la liga (toda la competición, sin ventana)."""
+def fetch_schedule(client: PoliteClient, league: str, year: int | None = None) -> list[FixtureGame]:
+    """Partidos terminados de la temporada en curso (o la de `year`): toda la competición, sin ventana."""
     org = LEAGUES[league][0]
     index = client.get(f"{HOSTED_URL}/{org}/es/schedule", use_cache=False)
     if index.status != 200:
         raise ParseError(f"fixture {league}: HTTP {index.status}")
-    competition = current_competition(index.text(), league)
-    page = client.get(f"{HOSTED_URL}/{org}/es/competition/{competition}/schedule", use_cache=False)
-    if page.status != 200:
-        raise ParseError(f"fixture {league}: HTTP {page.status}")
-    return parse_schedule(page.text(), league)
+    competition = current_competition(index.text(), league, year)
+    url = f"{HOSTED_URL}/{org}/es/competition/{competition}/schedule"
+
+    def page(params: dict[str, str] | None = None) -> str:
+        result = client.get(url, params=params, use_cache=False)
+        if result.status != 200:
+            raise ParseError(f"fixture {league}: HTTP {result.status}")
+        return result.text()
+
+    html = page()
+    # La página muestra una sola fase (la última): la temporada se arma fase por fase.
+    phases = phase_names(html)
+    if not phases:
+        return parse_schedule(html, league)
+    pages = (page({"phaseName": name}) for name in phases)
+    games = {g.source_game_id: g for text in pages for g in parse_schedule(text, league)}
+    return sorted(games.values(), key=lambda g: g.played_at)
+
+
+def phase_names(html: str) -> list[str]:
+    """Las fases del menú de una competición (fase regular, playoffs…)."""
+    links = BeautifulSoup(html, "html.parser").select('a[href*="/schedule?phaseName="]')
+    queries = (parse_qs(urlsplit(str(a["href"])).query) for a in links)
+    return list(dict.fromkeys(q["phaseName"][0] for q in queries if "phaseName" in q))

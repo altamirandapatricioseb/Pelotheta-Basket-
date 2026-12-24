@@ -13,6 +13,8 @@ export interface InterfaceLink {
     | 'predictor'
     | 'ojeador'
     | 'actualizar';
+  /** Solo de la temporada en curso: con una pasada, la pestaña se esconde. */
+  live?: boolean;
 }
 
 export const INTERFACES: readonly InterfaceLink[] = [
@@ -21,12 +23,15 @@ export const INTERFACES: readonly InterfaceLink[] = [
   { href: '/jugadores', label: 'Jugadores', icon: 'jugadores' },
   { href: '/situaciones', label: 'Situaciones', icon: 'situaciones' },
   { href: '/comparar', label: 'Comparar', icon: 'comparar' },
-  { href: '/valor', label: 'Valor', icon: 'valor' },
-  { href: '/alternativas', label: 'Alternativas', icon: 'alternativas' },
-  { href: '/predictor', label: 'Predictor', icon: 'predictor' },
-  { href: '/ojeador', label: 'Ojeador', icon: 'ojeador' },
-  { href: '/actualizar', label: 'Actualizar', icon: 'actualizar' },
+  { href: '/valor', label: 'Valor', icon: 'valor', live: true },
+  { href: '/alternativas', label: 'Alternativas', icon: 'alternativas', live: true },
+  { href: '/predictor', label: 'Predictor', icon: 'predictor', live: true },
+  { href: '/ojeador', label: 'Ojeador', icon: 'ojeador', live: true },
+  { href: '/actualizar', label: 'Actualizar', icon: 'actualizar', live: true },
 ];
+
+export const interfacesFor = (past: boolean): readonly InterfaceLink[] =>
+  past ? INTERFACES.filter((i) => !i.live) : INTERFACES;
 
 /** La pestaña activa: coincidencia exacta para el inicio y por prefijo para el resto. */
 export function isActive(pathname: string, href: string): boolean {

@@ -59,7 +59,7 @@ export const STEPS = [
   {
     at: 0.06,
     title: 'Cinco entradas',
-    text: 'De la Liga Nacional entran el box score de los dos equipos en cada partido, el jugada a jugada y el mapa de tiro; de Wikipedia, las posiciones y las fichas; de API-Basketball, temporadas pasadas y otras ligas de la zona. Cada fuente se baja con una pausa entre pedidos y respetando su robots.txt.',
+    text: 'De la Liga Nacional entran el box score de los dos equipos en cada partido, el jugada a jugada y el mapa de tiro; de las otras ligas de la Conmebol, FIBA LiveStats y el sitio de la NBB; de Wikipedia, las posiciones, las fichas y las tablas de temporadas pasadas. Cada fuente se baja con una pausa entre pedidos y respetando su robots.txt.',
   },
   {
     at: 0.3,

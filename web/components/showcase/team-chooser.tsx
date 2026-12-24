@@ -2,23 +2,15 @@
 
 // Selector de equipo en tres pantallas: país, categoría y equipo. Cada paso es una URL
 // (/elegir?pais=…&categoria=…&equipo=…), así que el botón «atrás» funciona y se puede compartir.
-// Lo que no tiene datos se ve pero no se puede elegir. Al final, todas las interfaces.
+// Lo que no tiene datos se ve pero no se puede elegir. Con el equipo elegido se entra a las interfaces
+// por /elegir/entrar, que fija el club en el servidor.
 
 import { AnimatePresence, motion, MotionConfig, stagger, type Variants } from 'motion/react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 
-import { TEAM_PHOTO_SRC } from '@/config/brand';
-import {
-  COUNTRIES,
-  categoryAvailable,
-  countryAvailable,
-  resolveChoice,
-  type Category,
-  type Country,
-} from '@/config/teams';
-
-import { InterfaceGrid } from './interface-cards';
+import { categoryAvailable, countryAvailable, resolveChoice, type Category, type Country } from '@/config/teams';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -70,9 +62,18 @@ function Tile({ name, meta, href, available, code }: TileProps) {
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
-export function TeamChooser() {
+export function TeamChooser({ countries }: { countries: readonly Country[] }) {
   const params = useSearchParams();
-  const { country, category, team } = resolveChoice(params.get('pais'), params.get('categoria'), params.get('equipo'));
+  const { country, category, team } = resolveChoice(
+    params.get('pais'),
+    params.get('categoria'),
+    params.get('equipo'),
+    countries,
+  );
+  // Navegación completa: el servidor fija la cookie y no se reusa la página guardada del club anterior.
+  useEffect(() => {
+    if (team) window.location.replace(`/elegir/entrar?equipo=${team.slug}`);
+  }, [team]);
   const step = team ? 3 : category ? 2 : country ? 1 : 0;
   const title = ['Elegí el país', 'Elegí la categoría', 'Elegí el equipo', team?.name ?? ''][step] ?? '';
 
@@ -107,7 +108,7 @@ export function TeamChooser() {
         />
       ));
     }
-    return COUNTRIES.map((x) => (
+    return countries.map((x) => (
       <Tile
         key={x.slug}
         name={x.name}
@@ -156,27 +157,14 @@ export function TeamChooser() {
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.section key={step} variants={SCREEN} initial="hidden" animate="show" exit="exit" aria-live="polite">
+            <h1 className="show-title">{title}</h1>
             {step < 3 ? (
-              <>
-                <h1 className="show-title">{title}</h1>
-                <ul className="show-tiles">{tiles(country, category)}</ul>
-              </>
+              <ul className="show-tiles">{tiles(country, category)}</ul>
             ) : (
-              <>
-                <div className="show-chosen">
-                  {TEAM_PHOTO_SRC ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- escudo local chico
-                    <img src={TEAM_PHOTO_SRC} alt="" width={72} height={72} />
-                  ) : null}
-                  <div>
-                    <h1 className="show-title">{title}</h1>
-                    <p className="text-muted mt-2">
-                      {category?.name}, {country?.name}. Temporada 2026-27, partidos oficiales.
-                    </p>
-                  </div>
-                </div>
-                <InterfaceGrid />
-              </>
+              // Hasta que llegan las interfaces del club (lectura del Parquet en el servidor).
+              <p className="mt-4 text-muted" role="status">
+                Cargando {team?.name}…
+              </p>
             )}
           </motion.section>
         </AnimatePresence>

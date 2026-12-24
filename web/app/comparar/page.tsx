@@ -1,5 +1,7 @@
 import { StatsLab } from '@/components/stats/stats-lab';
 import { getPlayerDetail } from '@/lib/data/details';
+import { leagueLabel } from '@/lib/data/archive/team';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { compareAnalyses } from '@/lib/models/analyses';
 import type { Metadata } from 'next';
 import { z } from 'zod';
@@ -7,12 +9,13 @@ import { z } from 'zod';
 import { ExcelDownloads } from '@/components/excel-downloads';
 import { CompareView, type BreakdownData } from '@/components/compare/compare-view';
 import { parseRefs, type RefSpec } from '@/lib/compare/compare';
+import { getArchiveRivalRows } from '@/lib/data/archive/players';
 import { getCatalog, getPlayerRows } from '@/lib/data/catalog';
 import { getBreakdown, getPlayerPositions } from '@/lib/data/compare';
 
 export const metadata: Metadata = {
   description:
-    'Comparación de un jugador de Boca Juniors básquet contra la media del plantel, de una zona, de su posición u otro jugador, por categoría y con el desglose de cada estadística.',
+    'Comparación de un jugador contra la media del plantel, de una zona, de su posición u otro jugador, por categoría y con el desglose de cada estadística.',
 };
 
 // Los parámetros de la URL vienen de afuera: se validan antes de usarlos (14.3).
@@ -54,7 +57,15 @@ export default async function CompararPage({ searchParams }: PageProps) {
     min: one(raw.min),
     prom: one(raw.prom),
   });
-  const [players, catalog, positions] = await Promise.all([getPlayerRows(), getCatalog(), getPlayerPositions()]);
+  const team = await getSelectedTeam();
+  const label = await leagueLabel(team);
+  const [players, catalog, positions, rivals] = await Promise.all([
+    getPlayerRows(),
+    getCatalog(),
+    getPlayerPositions(),
+    // Sin el archivo, Comparar sigue andando dentro del plantel.
+    getArchiveRivalRows(team).catch(() => []),
+  ]);
   const failed = [players, catalog, positions].some((r) => !r.ok);
   // Las tarjetas y conclusiones están siempre: sin elección, el de más minutos contra el plantel.
   const top = players.ok ? players.data.toSorted((a, b) => b.minutes - a.minutes)[0] : undefined;
@@ -68,7 +79,9 @@ export default async function CompararPage({ searchParams }: PageProps) {
   if (params.vista === 'desglose' && main && stat) {
     const other = refs.find((r) => r.kind === 'jugador')?.playerId;
     const ids = [main.playerId, ...(other !== undefined && other !== main.playerId ? [other] : [])];
-    const result = await getBreakdown(stat.id, ids);
+    // La serie partido a partido es solo del plantel: un jugador de otro club no la tiene acá.
+    const own = ids.filter((id) => players.ok && players.data.some((p) => p.playerId === id));
+    const result = await getBreakdown(stat.id, own);
     if (result.ok) breakdown = { statId: stat.id, playerIds: ids, ...result.data };
   }
 
@@ -100,7 +113,7 @@ export default async function CompararPage({ searchParams }: PageProps) {
             Un jugador contra la media del plantel, de una zona, de su posición u otro jugador, por categoría
           </p>
         </div>
-        <ExcelDownloads />
+        <ExcelDownloads team={team} />
       </div>
       {failed ? (
         <div role="alert" className="under-construction">
@@ -109,7 +122,10 @@ export default async function CompararPage({ searchParams }: PageProps) {
         </div>
       ) : players.ok && catalog.ok && positions.ok && players.data.length ? (
         <CompareView
+          competitionLabel={label}
+
           players={players.data}
+          rivals={rivals}
           catalog={catalog.data}
           positions={positions.data}
           initial={{
@@ -125,7 +141,9 @@ export default async function CompararPage({ searchParams }: PageProps) {
         />
       ) : (
         <p className="under-construction text-muted">
-          Todavía no hay partidos cargados. Se completan con la próxima actualización.
+          {team.isBoca
+            ? 'Todavía no hay partidos cargados. Se completan con la próxima actualización.'
+            : `Sin datos de jugadores de ${team.name}.`}
         </p>
       )}
       {ra && rb ? <StatsLab analyses={compareAnalyses(ra, rb)} /> : null}

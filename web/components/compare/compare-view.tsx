@@ -62,10 +62,13 @@ export interface BreakdownData {
 
 interface CompareViewProps {
   players: PlayerRow[];
+  /** Jugadores de otros clubes de la liga: solo para «Otro jugador», no entran en las medias. */
+  rivals?: PlayerRow[];
   catalog: StatDef[];
   positions: PlayerPosition[];
   initial: CompareState;
   breakdown: BreakdownData | null;
+  competitionLabel: string;
 }
 
 // Muestra pequeña (9.1): menos de 400 minutos en la temporada, como en Jugadores.
@@ -109,7 +112,15 @@ function mediaOf(con: Con): RefSpec | null {
  * se ven de a una categoría (como las tarjetas y conclusiones de Situaciones) y el desglose de
  * una estadística es una vista más. Todo el estado queda en la URL.
  */
-export function CompareView({ players, catalog, positions, initial, breakdown }: CompareViewProps) {
+export function CompareView({
+  players,
+  rivals = [],
+  catalog,
+  positions,
+  initial,
+  breakdown,
+  competitionLabel,
+}: CompareViewProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [mainId, setMainId] = useState<number | null>(initial.mainId);
@@ -148,10 +159,11 @@ export function CompareView({ players, catalog, positions, initial, breakdown }:
     };
   }, []);
 
+  const everyone = useMemo(() => [...players, ...rivals], [players, rivals]);
   const positionsById = useMemo(() => new Map(positions.map((p) => [p.playerId, p])), [positions]);
   const main = players.find((p) => p.playerId === mainId) ?? null;
   const mine = main ? positionsById.get(main.playerId) : undefined;
-  const other = otherId !== null ? (players.find((p) => p.playerId === otherId) ?? null) : null;
+  const other = otherId !== null ? (everyone.find((p) => p.playerId === otherId) ?? null) : null;
   const refsFor = (c: Con, o: number | null, e: RefSpec[]): RefSpec[] => {
     if (c === 'jugador') return [...(o !== null ? [{ kind: 'jugador' as const, playerId: o }] : []), ...e];
     const media = mediaOf(c);
@@ -205,23 +217,24 @@ export function CompareView({ players, catalog, positions, initial, breakdown }:
     const pool = referencePool(players, main, positionsById, minMinutes);
     const dropped: string[] = [];
     const valid = refs.filter((r) => {
-      const problem = refProblem(r, main, positionsById, players);
-      if (problem) dropped.push(`${referenceLabel(r, own, players).long}: ${problem}`);
+      const problem = refProblem(r, main, positionsById, everyone);
+      if (problem) dropped.push(`${referenceLabel(r, own, everyone).long}: ${problem}`);
       return problem === null;
     });
-    const groups = valid.map((r) => referenceMembers(r, main, players, positionsById, minMinutes));
+    const groups = valid.map((r) =>
+      referenceMembers(r, main, r.kind === 'jugador' ? everyone : players, positionsById, minMinutes),
+    );
     const labels: RefLabel[] = valid.map((r) => ({
-      ...referenceLabel(r, own, players),
+      ...referenceLabel(r, own, everyone),
       player: r.kind === 'jugador',
       slot: refSlot(r),
     }));
     const stats = comparableStats(catalog);
     const rows = stats.map((s) => compareStat(s, main, groups, pool, per36, mode));
     return { pool, valid, dropped, groups, labels, stats, rows };
-  }, [main, refs, positionsById, players, minMinutes, catalog, per36, mode]);
+  }, [main, refs, positionsById, players, everyone, minMinutes, catalog, per36, mode]);
 
   const periodLabel = 'Temporada';
-  const competitionLabel = 'Liga Nacional 2026-27';
 
   const mainLine = main ? (lineOf(main, mine)?.toLocaleLowerCase('es-AR') ?? null) : null;
   const sections = model
@@ -247,7 +260,7 @@ export function CompareView({ players, catalog, positions, initial, breakdown }:
     { value: 'equipo', label: 'Media del plantel' },
     ...LINES.map((l) => ({ value: l.id, label: `Media de ${l.plural.toLocaleLowerCase('es-AR')}` })),
     { value: 'posicion', label: mine?.role ? `Media de su posición (${mine.role})` : 'Media de su posición' },
-    { value: 'jugador', label: 'Otro jugador' },
+    { value: 'jugador', label: rivals.length ? 'Otro jugador (del plantel o de la liga)' : 'Otro jugador' },
   ];
 
   return (
@@ -314,7 +327,7 @@ export function CompareView({ players, catalog, positions, initial, breakdown }:
               <span className="cmp-field__label">Otro jugador</span>
               <PlayerPicker
                 label="Otro jugador"
-                players={players}
+                players={everyone}
                 positions={positionsById}
                 value={otherId}
                 exclude={mainId !== null ? [mainId] : []}
@@ -337,7 +350,7 @@ export function CompareView({ players, catalog, positions, initial, breakdown }:
           <fieldset className="cmp-medias">
             <legend>Sumar medias</legend>
             {MEDIAS.map((m) => {
-              const label = referenceLabel(m, mine, players);
+              const label = referenceLabel(m, mine, everyone);
               const checked = extra.some((r) => sameRef(r, m));
               const disabled = m.kind === 'posicion' && !mine?.role;
               return (

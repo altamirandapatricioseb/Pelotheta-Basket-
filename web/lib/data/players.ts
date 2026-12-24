@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { getArchivePlayerRows } from '@/lib/data/archive/players';
+import { ARCHIVE_STATS, archiveSets, getArchiveLeagueTable, getArchiveMatches } from '@/lib/data/archive/team';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { type CatalogRow, type SummaryColumn, toColumn } from '@/lib/stats/summary-columns';
 import { createApiClient } from '@/lib/supabase/server';
 
@@ -54,6 +57,26 @@ export async function getSets(
   entity: 'jugador' | 'equipo',
 ): Promise<DataResult<{ sets: StatSet[]; columns: Map<string, SummaryColumn> }>> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      const columns = new Map(
+        ARCHIVE_STATS.map((s): [string, SummaryColumn] => [
+          s.id,
+          {
+            key: s.id,
+            short: s.short,
+            name: s.name,
+            unit: s.unit,
+            description: s.description,
+            level: s.level,
+            per36: s.per36,
+            available: true,
+            higherIsBetter: s.higherIsBetter,
+          },
+        ]),
+      );
+      return { ok: true, data: { sets: archiveSets(entity), columns } };
+    }
     const client = createApiClient();
     const [catalog, items] = await Promise.all([
       client.from('stat_catalog').select(CATALOG_COLUMNS),
@@ -102,6 +125,25 @@ export async function getSets(
 /** Jugadores de Boca con todas sus estadísticas de temporada (formato largo -> una fila por jugador). */
 export async function getPlayers(): Promise<DataResult<PlayerSummary[]>> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      const rows = await getArchivePlayerRows(team);
+      return {
+        ok: true,
+        data: rows.map((p) => ({
+          playerId: p.playerId,
+          name: p.name,
+          shortName: null,
+          position: p.position,
+          shirtNumber: p.shirtNumber,
+          age: p.age,
+          heightCm: p.heightCm,
+          matches: p.matches,
+          minutes: p.minutes,
+          values: p.stats,
+        })),
+      };
+    }
     const client = createApiClient();
     const [summary, statRows] = await Promise.all([
       client
@@ -165,6 +207,22 @@ function shortDate(isoDate: string | null): string {
 /** Filas de una tabla del equipo: tabla de la liga (temporada) o partido a partido de Boca. */
 export async function getTeamRows(scope: SetScope): Promise<DataResult<TeamRow[]>> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      // El archivo no trae quintetos.
+      if (scope === 'quinteto') return { ok: true, data: [] };
+      if (scope === 'temporada') return { ok: true, data: await getArchiveLeagueTable(team) };
+      const matches = await getArchiveMatches(team);
+      return {
+        ok: true,
+        data: matches.map((m) => ({
+          id: String(m.matchId),
+          label: `${shortDate(m.date)} ${m.home ? 'vs' : 'en'} ${m.opponent} · ${m.pointsFor > m.pointsAgainst ? 'G' : 'P'} ${String(m.pointsFor)}-${String(m.pointsAgainst)}`,
+          highlight: m.pointsFor > m.pointsAgainst,
+          values: m.stats,
+        })),
+      };
+    }
     const client = createApiClient();
     if (scope === 'quinteto') {
       const { data, error } = await client.from('boca_lineup').select('lineup_key, players, stats, small_sample');

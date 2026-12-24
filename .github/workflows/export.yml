@@ -46,6 +46,22 @@ jobs:
       - name: Superliga de Venezuela
         continue-on-error: true
         run: uv run python -m pipeline.run --delegacion spb
+      - name: Liga de Brasil (NBB)
+        continue-on-error: true
+        run: uv run python -m pipeline.run --delegacion bra-nbb
+      - name: Liga de Chile
+        continue-on-error: true
+        run: uv run python -m pipeline.run --delegacion chi-liga-nacional
+      # Solo resultados y tabla, unas pocas páginas cada una. Una que falla no frena a las demás.
+      - name: Ligas de Wikipedia
+        continue-on-error: true
+        run: |
+          falla=0
+          for liga in arg-liga-federal bol-libobasquet chi-liga-dos col-liga-profesional \
+                      ecu-basquet-pro par-liga-nacional per-liga-nacional; do
+            uv run python -m pipeline.run --delegacion "$liga" || falla=1
+          done
+          exit $falla
       - name: Exportar y subir
         run: uv run python -m pipeline.export_parquet --out "$RUNNER_TEMP/parquet" --push
         env:

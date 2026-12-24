@@ -134,7 +134,10 @@ class Validation:
 
 
 def validate(match: MatchData, *, seconds_tolerance: int = 5) -> Validation:
-    """Compara el play-by-play reconstruido con el box score (marcador, contadores, minutos, +/−)."""
+    """Compara el play-by-play reconstruido con el box score (marcador, contadores, minutos, +/−).
+
+    Los campos del box score en None (no publicados) se saltean; uno presente tiene que coincidir.
+    """
     rec = reconstruct(match.events)
     result = Validation(critical=list(rec.errors), fouls=[])
     final = (rec.score["local"], rec.score["visitante"])
@@ -144,17 +147,18 @@ def validate(match: MatchData, *, seconds_tolerance: int = 5) -> Validation:
         for line in team.players:
             pid = line.source_player_id
             got = rec.counters.get(pid, Counter())
+            # Lo que la fuente no publica (None; la NBB no da tapones recibidos) no se compara.
             for stat in CHECKED:
-                if got[stat] != getattr(line, stat):
+                if getattr(line, stat) is not None and got[stat] != getattr(line, stat):
                     bucket = result.fouls if stat in FOUL_STATS else result.critical
                     bucket.append(
                         f"{line.name}: {stat} {got[stat]} (jugadas) y {getattr(line, stat)} (box score)"
                     )
-            if abs(rec.seconds[pid] - line.seconds) > seconds_tolerance:
+            if line.seconds is not None and abs(rec.seconds[pid] - line.seconds) > seconds_tolerance:
                 result.critical.append(
                     f"{line.name}: {rec.seconds[pid]} s (jugadas) y {line.seconds} s (box score)"
                 )
-            if rec.plus_minus[pid] != line.plus_minus:
+            if line.plus_minus is not None and rec.plus_minus[pid] != line.plus_minus:
                 result.critical.append(
                     f"{line.name}: +/- {rec.plus_minus[pid]} (jugadas) y {line.plus_minus} (box score)"
                 )

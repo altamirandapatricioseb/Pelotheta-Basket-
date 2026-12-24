@@ -69,7 +69,7 @@ const STEPS: readonly StepCopy[] = [
   {
     icon: 'alternativas',
     lead: 'Si se va, ¿quién se le parece?',
-    text: 'Para cada jugador, los más parecidos de toda la Liga Nacional con K-means: uno de otro club, una dupla o un compañero, del mejor al peor, con su comparación completa.',
+    text: 'Para cada jugador, los más parecidos de toda su liga: uno de otro club, una dupla o un compañero, del mejor al peor, con su comparación completa.',
   },
   {
     icon: 'valor',

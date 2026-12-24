@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { archiveSituations } from '@/lib/data/archive/situations';
 import { getCatalog, getPlayerRows } from '@/lib/data/catalog';
 import { type DataResult, fetchAll } from '@/lib/data/players';
 import {
@@ -12,6 +13,7 @@ import {
   type SituationRow,
 } from '@/lib/situations/board';
 import { playerStrengthConclusions } from '@/lib/stats/conclusions';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { createApiClient } from '@/lib/supabase/server';
 
 const METRIC_IDS = new Set(Object.keys(METRICS));
@@ -75,10 +77,17 @@ export interface SituationsData {
 
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 
+/** Sin las tablas de jugadores quedan solo las conclusiones de las tarjetas: no vale perder la página. */
+async function strengthConclusions(): Promise<Conclusion[]> {
+  const [rows, stats] = await Promise.all([getPlayerRows(), getCatalog()]);
+  return rows.ok && stats.ok ? playerStrengthConclusions(rows.data, stats.data) : [];
+}
+
 /** Conclusiones de las tarjetas: las filas que más se alejan de la temporada, con sus números. */
 function conclusionsOf(
   cards: SituationCard[],
   players: Map<string, { id: number; position: string | null }>,
+  team: string,
 ): Conclusion[] {
   return cards.flatMap((c) =>
     c.rows
@@ -99,7 +108,7 @@ function conclusionsOf(
           area: CATEGORY_NAMES[c.category] ?? c.category,
           title: c.title.replace('X', name ?? 'X'),
           tone: r.winPct > r.base.winPct ? 'positivo' : 'negativo',
-          text: `${situation}. Boca ganó ${String(r.w)} de ${String(r.n)} (${N0.format(r.winPct)} %), contra el ${N0.format(r.base.winPct)} % de la temporada.`,
+          text: `${situation}. ${team} ganó ${String(r.w)} de ${String(r.n)} (${N0.format(r.winPct)} %), contra el ${N0.format(r.base.winPct)} % de la temporada.`,
           n: r.n,
           cardId: c.id,
         };
@@ -111,14 +120,24 @@ function conclusionsOf(
 export async function getSituations(): Promise<DataResult<SituationsData>> {
   try {
     const api = createApiClient();
+    const catalogQuery = api
+      .from('situational_catalog')
+      .select(
+        'card_id, category, title_es, condition_es, params_es, measured_es, required_data, level, available, estimated, reason_es, sort_order, main_metric, extra_metrics',
+      )
+      .order('sort_order')
+      .limit(500);
+    const team = await getSelectedTeam();
+    if (!team.isBoca) {
+      // El catálogo son las definiciones de las tarjetas (no datos de Boca).
+      const catalog = await catalogQuery;
+      if (catalog.error) return fail(catalog.error.message);
+      const data = await archiveSituations(team, catalog.data);
+      const conclusions = [...conclusionsOf(data.cards, new Map(), team.short), ...(await strengthConclusions())];
+      return { ok: true, data: { ...data, conclusions } };
+    }
     const [catalog, results, bios] = await Promise.all([
-      api
-        .from('situational_catalog')
-        .select(
-          'card_id, category, title_es, condition_es, params_es, measured_es, required_data, level, available, estimated, reason_es, sort_order, main_metric, extra_metrics',
-        )
-        .order('sort_order')
-        .limit(500),
+      catalogQuery,
       fetchAll((from, to) =>
         api
           .from('situational_result')
@@ -216,12 +235,10 @@ export async function getSituations(): Promise<DataResult<SituationsData>> {
       const name = b.known_as ?? b.full_name;
       if (b.player_id !== null && name) players.set(name, { id: b.player_id, position: b.position_raw });
     }
-    // Sin las tablas de jugadores quedan solo las conclusiones de las tarjetas: no vale perder la página.
-    const [rows, stats] = await Promise.all([getPlayerRows(), getCatalog()]);
-    const strengths = rows.ok && stats.ok ? playerStrengthConclusions(rows.data, stats.data) : [];
+    const strengths = await strengthConclusions();
     return {
       ok: true,
-      data: { cards, matches, baseWinPct, conclusions: [...conclusionsOf(cards, players), ...strengths] },
+      data: { cards, matches, baseWinPct, conclusions: [...conclusionsOf(cards, players, team.short), ...strengths] },
     };
   } catch (cause) {
     return fail(cause);

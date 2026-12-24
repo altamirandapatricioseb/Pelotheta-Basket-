@@ -268,7 +268,9 @@ export function ShotField({ shots, progress, className }: ShotFieldProps) {
 
   return (
     <canvas ref={canvasRef} className={className} aria-hidden="true">
-      {`Mapa de ${String(shots.length)} tiros de campo de Boca Juniors que se transforma en la letra Θ.`}
+      {shots.length > 0
+        ? `Mapa de ${String(shots.length)} tiros de campo de Boca Juniors que se transforma en la letra Θ.`
+        : 'Media cancha de básquet.'}
     </canvas>
   );
 }

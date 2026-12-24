@@ -6,7 +6,7 @@ import { getLandingData } from '@/lib/data/landing';
 
 export const metadata: Metadata = {
   description:
-    'Boca Juniors básquet en 76 gráficos por categoría: forma, puntos y ritmo, cuartos, cuatro factores, tiros, rebote, jugadores, liga, métricas propias y modelos.',
+    'El club elegido en 76 gráficos por categoría: forma, puntos y ritmo, cuartos, cuatro factores, tiros, rebote, jugadores, liga, métricas propias y modelos.',
 };
 
 export default async function Page() {

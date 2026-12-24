@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { AnimatedNumber } from '@/components/animated-number';
+import { ARCHIVE_SOURCE } from '@/lib/data/archive/source';
 import type { ChartDef } from '@/lib/data/charts';
 import type { LandingData } from '@/lib/data/landing';
 import { formatDateTime } from '@/lib/format';
@@ -273,7 +274,7 @@ export function Landing({ data, charts }: { data: LandingData; charts: ChartDef[
             <span className="title-trace">Gráficos</span>
           </h1>
           <p className="mt-2 text-muted">
-            Boca Juniors · Liga Nacional 2026-27 · {charts.length} gráficos en {sections.length} categorías · {working}{' '}
+            {data.team.name} · {data.team.league} · {charts.length} gráficos en {sections.length} categorías · {working}{' '}
             con datos
           </p>
         </div>
@@ -363,8 +364,8 @@ export function Landing({ data, charts }: { data: LandingData; charts: ChartDef[
               const common = {
                 id: c.id,
                 number: c.id.slice(1),
-                title: c.title,
-                source: CATEGORY_SOURCE[c.category] ?? 'Liga Nacional de Básquet',
+                title: c.title.replace(/\bBoca\b/g, data.team.short),
+                source: data.team.isBoca ? (CATEGORY_SOURCE[c.category] ?? 'Liga Nacional de Básquet') : ARCHIVE_SOURCE,
                 updated,
                 origin: c.origin?.href,
                 originLabel: c.origin?.label,

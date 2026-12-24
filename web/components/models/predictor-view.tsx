@@ -31,7 +31,8 @@ interface Props {
   tests: StatTest[];
 }
 
-const SOURCE = 'Liga Nacional de Básquet (resultados y box score de toda la liga), API-Basketball si hay clave; cálculo propio';
+const SOURCE =
+  'Liga Nacional de Básquet (resultados y box score de toda la liga), API-Basketball si hay clave; cálculo propio';
 const ALL = '';
 
 interface Club extends Profile {
@@ -50,11 +51,15 @@ const plain = (s: string) =>
 
 /** Perfil neutro: un club promedio de la Liga Nacional (sin datos propios, se marca como estimado). */
 function neutral(model: Record<string, number>): Profile['values'] {
-  return Object.fromEntries(PROFILE_KEYS.map((k) => [k, model[k] ?? (k === 'elo' ? 1500 : k === 'form' ? 0.5 : 0)])) as Profile['values'];
+  return Object.fromEntries(
+    PROFILE_KEYS.map((k) => [k, model[k] ?? (k === 'elo' ? 1500 : k === 'form' ? 0.5 : 0)]),
+  ) as Profile['values'];
 }
 
 export function PredictorView({ team, run, predictions, strengths, tests }: Props) {
   const ownName = typeof run?.params.team_name === 'string' ? run.params.team_name : team;
+  // El archivo trae el backtest y la fuerza de cada club; los coeficientes, solo si alcanzan los partidos.
+  const archive = run?.params.archivo === true;
   const clubs = useMemo<Club[]>(() => {
     const base = neutral((run?.metrics.neutral_profile ?? {}) as Record<string, number>);
     const fromDb: Club[] = strengths.map((s) => ({
@@ -68,25 +73,35 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
     }));
     const known = new Set(fromDb.map((c) => `${plain(c.country)}|${plain(c.name)}`));
     // El resto de los clubes del selector de equipos (config/teams.ts): sin resultados abiertos, club promedio.
-    const fromConfig: Club[] = COUNTRIES.flatMap((country) =>
+    // Con el archivo solo se comparan los clubes de la propia liga: cada liga tiene su escala.
+    const fromConfig: Club[] = (archive ? [] : COUNTRIES).flatMap((country) =>
       country.categories
         .filter((cat) => !(country.slug === 'argentina' && cat.slug === 'liga-nacional'))
         .flatMap((cat) =>
           cat.teams
             .filter((t) => !known.has(`${plain(country.name)}|${plain(t.name)}`))
-            .map((t) => ({ name: t.name, values: base, estimated: true, count: 1, country: country.name, league: cat.name, games: 0 })),
+            .map((t) => ({
+              name: t.name,
+              values: base,
+              estimated: true,
+              count: 1,
+              country: country.name,
+              league: cat.name,
+              games: 0,
+            })),
         ),
     );
     return [...fromDb, ...fromConfig].filter((c) => plain(c.name) !== plain(ownName));
-  }, [strengths, run, ownName]);
+  }, [strengths, run, ownName, archive]);
   const [country, setCountry] = useState(ALL);
   const [league, setLeague] = useState(ALL);
   const [rivalName, setRivalName] = useState(ALL);
   const [venue, setVenue] = useState<Venue>('local');
 
+  const source = archive ? 'Resultados publicados por la liga o Wikipedia; cálculo propio' : SOURCE;
   const modelRaw = (run?.metrics.model ?? null) as unknown as Model | null;
   const own = strengths.find((s) => plain(s.team) === plain(ownName));
-  if (!run || run.status !== 'ok' || !modelRaw || !own) {
+  if (!run || run.status !== 'ok' || (!archive && (!modelRaw || !own))) {
     return (
       <WaitingData
         title="El predictor espera más partidos"
@@ -94,60 +109,50 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
       />
     );
   }
-  const model = modelRaw;
-  const ownProfile: Profile = { name: ownName, values: { ...neutral({}), ...own.profile }, estimated: false, count: 1 };
-  const countries = [...new Set(clubs.map((c) => c.country))].sort((a, b) => a.localeCompare(b, 'es'));
-  const leagues = [...new Set(clubs.filter((c) => !country || c.country === country).map((c) => c.league))];
-  const pool = clubs.filter((c) => (!country || c.country === country) && (!league || c.league === league));
-  const picked = pool.find((c) => c.name === rivalName);
-  const scope = league ? league : country ? country : 'toda la zona';
-  const rival: Profile = picked ?? average(`Media de ${scope} (${String(pool.length)} clubes)`, pool);
-  const p = points(model, ownProfile, rival, venue);
-  const margin = p.own - p.rival;
-  const win = normCdf(margin, model.sd_margin);
-  const sim = simulate(margin, model.sd_margin);
-  const bins = marginBins(margin, model.sd_margin);
-  const cOwn = contributions(model, p.ownRow);
-  const cRival = contributions(model, p.rivalRow);
-  const labels = Object.fromEntries(
-    ((Array.isArray(run.params.variables) ? run.params.variables : []) as { id: string; label: string; help: string }[]).map((v) => [v.id, v]),
-  );
-  const decide = model.names
-    .map((n) => ({ id: n, label: labels[n]?.label ?? n, help: labels[n]?.help ?? '', value: (cOwn[n] ?? 0) - (cRival[n] ?? 0) }))
-    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
-  const backtest = predictions.filter((x) => x.kind === 'backtest');
-  const ownIsHome = (x: Prediction) => plain(x.home) === plain(ownName);
-  const calibration = (Array.isArray(run.metrics.calibration) ? run.metrics.calibration : []) as unknown as {
-    bin: number;
-    predicted: number;
-    observed: number | null;
-  }[];
-  const variables = (Array.isArray(run.metrics.variables) ? run.metrics.variables : []) as unknown as {
-    label: string;
-    names: string[];
-    brier: number | null;
-    log_loss: number | null;
-    mae_margin: number | null;
-    accuracy: number | null;
-  }[];
-  const coefs = (Array.isArray(run.metrics.coefs) ? run.metrics.coefs : []) as unknown as {
-    id: string;
-    label: string;
-    coef: number;
-    std_err: number;
-    p_value: number;
-    low: number;
-    high: number;
-  }[];
-  const leagueClubs = strengths.filter((s) => s.competition === 'liga');
+  const model = modelRaw && own ? modelRaw : null;
+  const ownProfile: Profile = {
+    name: ownName,
+    values: { ...neutral({}), ...own?.profile },
+    estimated: false,
+    count: 1,
+  };
   const fmtM = (v: number) => `${v >= 0 ? '+' : '−'}${dec1(Math.abs(v))}`;
-
-  return (
-    <div className="grid gap-10">
+  const labels = Object.fromEntries(
+    (
+      (Array.isArray(run.params.variables) ? run.params.variables : []) as { id: string; label: string; help: string }[]
+    ).map((v) => [v.id, v]),
+  );
+  const simulator = (model: Model) => {
+    const countries = [...new Set(clubs.map((c) => c.country))].sort((a, b) => a.localeCompare(b, 'es'));
+    const leagues = [...new Set(clubs.filter((c) => !country || c.country === country).map((c) => c.league))];
+    const pool = clubs.filter((c) => (!country || c.country === country) && (!league || c.league === league));
+    const picked = pool.find((c) => c.name === rivalName);
+    const scope = league ? league : country ? country : archive ? 'la liga' : 'toda la zona';
+    const rival: Profile = picked ?? average(`Media de ${scope} (${String(pool.length)} clubes)`, pool);
+    const p = points(model, ownProfile, rival, venue);
+    const margin = p.own - p.rival;
+    const win = normCdf(margin, model.sd_margin);
+    const sim = simulate(margin, model.sd_margin);
+    const bins = marginBins(margin, model.sd_margin);
+    const cOwn = contributions(model, p.ownRow);
+    const cRival = contributions(model, p.rivalRow);
+    const decide = model.names
+      .map((n) => ({
+        id: n,
+        label: labels[n]?.label ?? n,
+        help: labels[n]?.help ?? '',
+        value: (cOwn[n] ?? 0) - (cRival[n] ?? 0),
+      }))
+      .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+    return (
       <Section
         id="cruce"
         title="Elegí el partido"
-        intro="Por defecto, contra la media de todos los equipos de la zona. Elegí país y liga para comparar con su media, o un club puntual. Los clubes sin resultados abiertos cuentan como un club promedio de la Liga Nacional y se marcan como estimados."
+        intro={
+          archive
+            ? 'Por defecto, contra la media de la liga; o elegí un club puntual.'
+            : 'Por defecto, contra la media de todos los equipos de la zona. Elegí país y liga para comparar con su media, o un club puntual. Los clubes sin resultados abiertos cuentan como un club promedio de la Liga Nacional y se marcan como estimados.'
+        }
       >
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm font-semibold">
@@ -161,7 +166,7 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
                 setRivalName(ALL);
               }}
             >
-              <option value={ALL}>Toda la zona</option>
+              <option value={ALL}>{archive ? 'Todos' : 'Toda la zona'}</option>
               {countries.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -245,8 +250,9 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
         />
         {rival.estimated ? (
           <p className="text-sm text-muted">
-            {rival.name} incluye clubes sin resultados abiertos: se los cuenta como un club promedio de la Liga Nacional.
-            Con la clave de API-Basketball, el pipeline suma los resultados de Brasil, Uruguay, Chile, Paraguay y las copas.
+            {rival.name} incluye clubes sin resultados abiertos: se los cuenta como un club promedio de la Liga
+            Nacional. Con la clave de API-Basketball, el pipeline suma los resultados de Brasil, Uruguay, Chile,
+            Paraguay y las copas.
           </p>
         ) : null}
         <div className="chart-grid-layout">
@@ -254,7 +260,7 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
             id="pred-margen"
             number="R1"
             title={`Cómo puede terminar: margen de ${team}`}
-            source={SOURCE}
+            source={source}
             updated={run.trainedAt}
             coverage="Probabilidad de cada tramo de diferencia final (positivo: gana)"
             table={{ head: ['Margen', 'Probabilidad'], rows: bins.map((b) => [b.label, b.p]) }}
@@ -270,10 +276,13 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
             id="pred-decide"
             number="R2"
             title="Qué decide el partido"
-            source={SOURCE}
+            source={source}
             updated={run.trainedAt}
             coverage={`Puntos de margen que aporta cada variable (a favor de ${team} si es positivo)`}
-            table={{ head: ['Variable', 'Puntos de margen', 'Qué mide'], rows: decide.map((d) => [d.label, d.value, d.help]) }}
+            table={{
+              head: ['Variable', 'Puntos de margen', 'Qué mide'],
+              rows: decide.map((d) => [d.label, d.value, d.help]),
+            }}
           >
             <BarChart
               labels={decide.map((d) => d.label)}
@@ -285,6 +294,45 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
           </ChartCard>
         </div>
       </Section>
+    );
+  };
+  const cruce = model ? simulator(model) : null;
+  const backtest = predictions.filter((x) => x.kind === 'backtest');
+  const ownIsHome = (x: Prediction) => plain(x.home) === plain(ownName);
+  const calibration = (Array.isArray(run.metrics.calibration) ? run.metrics.calibration : []) as unknown as {
+    bin: number;
+    predicted: number;
+    observed: number | null;
+  }[];
+  const variables = (Array.isArray(run.metrics.variables) ? run.metrics.variables : []) as unknown as {
+    label: string;
+    names: string[];
+    brier: number | null;
+    log_loss: number | null;
+    mae_margin: number | null;
+    accuracy: number | null;
+  }[];
+  const coefs = (Array.isArray(run.metrics.coefs) ? run.metrics.coefs : []) as unknown as {
+    id: string;
+    label: string;
+    coef: number;
+    std_err: number;
+    p_value: number;
+    low: number;
+    high: number;
+  }[];
+  const leagueClubs = strengths.filter((s) => s.competition === 'liga');
+
+  return (
+    <div className="grid gap-10">
+      {cruce ?? (
+        <Section id="cruce" title="Elegí el partido">
+          <p className="text-muted">
+            Sin datos: no hay partidos suficientes de esta liga para ajustar el modelo, así que no se puede simular un
+            cruce nuevo. Abajo están los partidos ya predichos.
+          </p>
+        </Section>
+      )}
 
       <Section
         id="backtest"
@@ -335,9 +383,13 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
               label: 'Esperado',
               numeric: true,
               help: 'Puntos esperados de cada uno antes del partido.',
-              value: (x) => (ownIsHome(x) ? x.ptsHome - x.ptsAway : x.ptsAway - x.ptsHome),
+              value: (x) => (ownIsHome(x) ? x.expMargin : -x.expMargin),
               render: (x) =>
-                ownIsHome(x) ? `${dec1(x.ptsHome)}-${dec1(x.ptsAway)}` : `${dec1(x.ptsAway)}-${dec1(x.ptsHome)}`,
+                x.ptsHome === null || x.ptsAway === null
+                  ? `margen ${fmtM(ownIsHome(x) ? x.expMargin : -x.expMargin)}`
+                  : ownIsHome(x)
+                    ? `${dec1(x.ptsHome)}-${dec1(x.ptsAway)}`
+                    : `${dec1(x.ptsAway)}-${dec1(x.ptsHome)}`,
             },
             {
               id: 'real',
@@ -352,7 +404,7 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
             {
               id: 'ok',
               label: '¿Acertó?',
-              value: (x) => ((x.ptsHome > x.ptsAway) === ((x.actualHome ?? 0) > (x.actualAway ?? 0)) ? 'Sí' : 'No'),
+              value: (x) => (x.expMargin > 0 === (x.actualHome ?? 0) > (x.actualAway ?? 0) ? 'Sí' : 'No'),
             },
           ]}
         />
@@ -361,7 +413,7 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
             id="pred-calibracion"
             number="R3"
             title="Calibración: ¿lo que dice 70 % pasa 7 de cada 10 veces?"
-            source={SOURCE}
+            source={source}
             updated={run.trainedAt}
             coverage="Cada punto: partidos agrupados por la probabilidad que les dio el modelo. Sobre la diagonal, bien calibrado"
             table={{
@@ -384,70 +436,80 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
               label="Calibración de la probabilidad de ganar del local"
             />
           </ChartCard>
-          <ChartCard
-            id="pred-variables"
-            number="R4"
-            title="Qué combinación de variables predice mejor"
-            source={SOURCE}
-            updated={run.trainedAt}
-            coverage="Brier del backtest de cada combinación (más bajo es mejor)"
-            table={{
-              head: ['Combinación', 'Brier', 'Error del margen', 'Acierto'],
-              rows: variables.map((v) => [v.label, v.brier, v.mae_margin, v.accuracy]),
-            }}
-          >
-            <BarChart
-              labels={variables.map((v) => v.label)}
-              horizontal
-              format={(v) => dec3(v)}
-              highlight={variables.findIndex((v) => v.label === run.metrics.chosen)}
-              series={[{ id: 'b', label: 'Brier', slot: 3, values: variables.map((v) => v.brier) }]}
-              label="Brier del backtest de cada combinación de variables"
-            />
-          </ChartCard>
+          {variables.length === 0 ? (
+            <p className="text-muted">Comparación de combinaciones de variables: sin datos.</p>
+          ) : (
+            <ChartCard
+              id="pred-variables"
+              number="R4"
+              title="Qué combinación de variables predice mejor"
+              source={source}
+              updated={run.trainedAt}
+              coverage="Brier del backtest de cada combinación (más bajo es mejor)"
+              table={{
+                head: ['Combinación', 'Brier', 'Error del margen', 'Acierto'],
+                rows: variables.map((v) => [v.label, v.brier, v.mae_margin, v.accuracy]),
+              }}
+            >
+              <BarChart
+                labels={variables.map((v) => v.label)}
+                horizontal
+                format={(v) => dec3(v)}
+                highlight={variables.findIndex((v) => v.label === run.metrics.chosen)}
+                series={[{ id: 'b', label: 'Brier', slot: 3, values: variables.map((v) => v.brier) }]}
+                label="Brier del backtest de cada combinación de variables"
+              />
+            </ChartCard>
+          )}
         </div>
       </Section>
 
       <Section
         id="modelo"
         title="El modelo"
-        intro={`Regresión lineal por mínimos cuadrados con ${String(num(run.metrics.rows) ?? 0)} filas (cada partido aporta las dos): explica el ${pct(num(run.metrics.r2), 0)} de las diferencias de puntos (R²). Temporadas: ${((run.params.seasons ?? []) as string[]).join(', ')}, con más peso a lo reciente (vida media de ${String(num(run.params.half_life_days) ?? 180)} días).`}
+        intro={
+          coefs.length === 0
+            ? 'Regresión con ataque, defensa, Elo, forma, descanso y localía. No hay partidos suficientes para publicar sus coeficientes (sin datos); abajo, la fuerza de cada club.'
+            : `Regresión lineal por mínimos cuadrados con ${String(num(run.metrics.rows) ?? 0)} filas (cada partido aporta las dos): explica el ${pct(num(run.metrics.r2), 0)} de las diferencias de puntos (R²). Temporadas: ${((run.params.seasons ?? []) as string[]).join(', ')}, con más peso a lo reciente (vida media de ${String(num(run.params.half_life_days) ?? 180)} días).`
+        }
       >
+        {coefs.length === 0 ? null : (
+          <SortableTable
+            caption="Coeficientes de la regresión de puntos"
+            rows={coefs.filter((c) => c.id !== 'intercepto')}
+            rowKey={(c) => c.id}
+            columns={[
+              { id: 'var', label: 'Variable', value: (c) => c.label },
+              { id: 'what', label: 'Qué mide', wrap: true, value: (c) => labels[c.id]?.help ?? '' },
+              {
+                id: 'beta',
+                label: 'Puntos por unidad',
+                numeric: true,
+                help: 'Cuántos puntos más anota un equipo por una unidad más de la variable, con todo lo demás igual.',
+                value: (c) => c.coef,
+                render: (c) => dec2(c.coef),
+              },
+              {
+                id: 'p',
+                label: '¿Significativa?',
+                help: 'Sí si p < 0,05: el efecto difícilmente sea casualidad.',
+                value: (c) => c.p_value,
+                render: (c) => (c.p_value < 0.05 ? `Sí (p ${pValue(c.p_value)})` : `No (p ${pValue(c.p_value)})`),
+              },
+              {
+                id: 'ci',
+                label: 'IC 95 %',
+                numeric: true,
+                help: 'Rango donde está el coeficiente verdadero con 95 % de confianza.',
+                value: (c) => c.low,
+                render: (c) => `[${dec2(c.low)}; ${dec2(c.high)}]`,
+              },
+            ]}
+          />
+        )}
+        <h3 className="text-base font-bold">Los clubes de {archive ? 'la liga' : 'la Liga Nacional'}</h3>
         <SortableTable
-          caption="Coeficientes de la regresión de puntos"
-          rows={coefs.filter((c) => c.id !== 'intercepto')}
-          rowKey={(c) => c.id}
-          columns={[
-            { id: 'var', label: 'Variable', value: (c) => c.label },
-            { id: 'what', label: 'Qué mide', wrap: true, value: (c) => labels[c.id]?.help ?? '' },
-            {
-              id: 'beta',
-              label: 'Puntos por unidad',
-              numeric: true,
-              help: 'Cuántos puntos más anota un equipo por una unidad más de la variable, con todo lo demás igual.',
-              value: (c) => c.coef,
-              render: (c) => dec2(c.coef),
-            },
-            {
-              id: 'p',
-              label: '¿Significativa?',
-              help: 'Sí si p < 0,05: el efecto difícilmente sea casualidad.',
-              value: (c) => c.p_value,
-              render: (c) => (c.p_value < 0.05 ? `Sí (p ${pValue(c.p_value)})` : `No (p ${pValue(c.p_value)})`),
-            },
-            {
-              id: 'ci',
-              label: 'IC 95 %',
-              numeric: true,
-              help: 'Rango donde está el coeficiente verdadero con 95 % de confianza.',
-              value: (c) => c.low,
-              render: (c) => `[${dec2(c.low)}; ${dec2(c.high)}]`,
-            },
-          ]}
-        />
-        <h3 className="text-base font-bold">Los clubes de la Liga Nacional</h3>
-        <SortableTable
-          caption="Perfil de cada club de la Liga Nacional que usa el predictor"
+          caption={`Perfil de cada club de ${archive ? 'la liga' : 'la Liga Nacional'} que usa el predictor`}
           rows={leagueClubs}
           rowKey={(s) => s.team}
           current={(s) => plain(s.team) === plain(ownName)}
@@ -459,16 +521,16 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
               label: 'PF/PJ',
               numeric: true,
               help: 'Puntos a favor por partido.',
-              value: (s) => (s.games ? s.pointsFor / s.games : null),
-              render: (s) => dec1(s.games ? s.pointsFor / s.games : null),
+              value: (s) => (s.games && s.pointsFor !== null ? s.pointsFor / s.games : null),
+              render: (s) => dec1(s.games && s.pointsFor !== null ? s.pointsFor / s.games : null),
             },
             {
               id: 'pc',
               label: 'PC/PJ',
               numeric: true,
               help: 'Puntos en contra por partido.',
-              value: (s) => (s.games ? s.pointsAgainst / s.games : null),
-              render: (s) => dec1(s.games ? s.pointsAgainst / s.games : null),
+              value: (s) => (s.games && s.pointsAgainst !== null ? s.pointsAgainst / s.games : null),
+              render: (s) => dec1(s.games && s.pointsAgainst !== null ? s.pointsAgainst / s.games : null),
             },
             {
               id: 'elo',
@@ -478,38 +540,59 @@ export function PredictorView({ team, run, predictions, strengths, tests }: Prop
               value: (s) => s.elo,
               render: (s) => dec1(s.elo),
             },
-            {
-              id: 'pace',
-              label: 'Ritmo',
-              numeric: true,
-              help: 'Posesiones por partido contra el promedio de la liga.',
-              value: (s) => s.profile.pace ?? null,
-              render: (s) => fmtM(s.profile.pace ?? 0),
-            },
-            {
-              id: 'efg',
-              label: 'eFG%',
-              numeric: true,
-              help: 'Acierto efectivo contra el promedio, en puntos porcentuales.',
-              value: (s) => s.profile.efg ?? null,
-              render: (s) => fmtM(100 * (s.profile.efg ?? 0)),
-            },
-            {
-              id: 'tov',
-              label: 'Pérdidas',
-              numeric: true,
-              help: 'Pérdidas por posesión contra el promedio, en puntos porcentuales (menos es mejor).',
-              value: (s) => s.profile.tov ?? null,
-              render: (s) => fmtM(100 * (s.profile.tov ?? 0)),
-            },
-            {
-              id: 'orb',
-              label: 'Reb. of.',
-              numeric: true,
-              help: 'Rebote ofensivo contra el promedio, en puntos porcentuales.',
-              value: (s) => s.profile.orb ?? null,
-              render: (s) => fmtM(100 * (s.profile.orb ?? 0)),
-            },
+            ...(archive
+              ? [
+                  {
+                    id: 'srs',
+                    label: 'SRS',
+                    numeric: true,
+                    help: 'Puntos sobre el promedio, ajustados por rival.',
+                    value: (s: Strength) => s.srs ?? null,
+                    render: (s: Strength) => dec1(s.srs),
+                  },
+                  {
+                    id: 'pyt',
+                    label: 'Pitagóricas',
+                    numeric: true,
+                    help: 'Victorias esperadas según puntos a favor y en contra.',
+                    value: (s: Strength) => s.pythag ?? null,
+                    render: (s: Strength) => pct(s.pythag, 0),
+                  },
+                ]
+              : [
+                  {
+                    id: 'pace',
+                    label: 'Ritmo',
+                    numeric: true,
+                    help: 'Posesiones por partido contra el promedio de la liga.',
+                    value: (s: Strength) => s.profile.pace ?? null,
+                    render: (s: Strength) => fmtM(s.profile.pace ?? 0),
+                  },
+                  {
+                    id: 'efg',
+                    label: 'eFG%',
+                    numeric: true,
+                    help: 'Acierto efectivo contra el promedio, en puntos porcentuales.',
+                    value: (s: Strength) => s.profile.efg ?? null,
+                    render: (s: Strength) => fmtM(100 * (s.profile.efg ?? 0)),
+                  },
+                  {
+                    id: 'tov',
+                    label: 'Pérdidas',
+                    numeric: true,
+                    help: 'Pérdidas por posesión contra el promedio, en puntos porcentuales (menos es mejor).',
+                    value: (s: Strength) => s.profile.tov ?? null,
+                    render: (s: Strength) => fmtM(100 * (s.profile.tov ?? 0)),
+                  },
+                  {
+                    id: 'orb',
+                    label: 'Reb. of.',
+                    numeric: true,
+                    help: 'Rebote ofensivo contra el promedio, en puntos porcentuales.',
+                    value: (s: Strength) => s.profile.orb ?? null,
+                    render: (s: Strength) => fmtM(100 * (s.profile.orb ?? 0)),
+                  },
+                ]),
             {
               id: 'form',
               label: 'Forma',

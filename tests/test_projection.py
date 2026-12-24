@@ -22,7 +22,8 @@ def test_indice_reescala_y_queda_nd_con_poca_cobertura() -> None:
     value, coverage = p.performance_index({"A": 80, "C": 60, "B": None, "D": 40, "E": None, "P": 50}, weights)
     assert coverage == pytest.approx(0.70)
     assert value == pytest.approx((0.25 * 80 + 0.20 * 60 + 0.20 * 40 + 0.05 * 50) / 0.70)
-    assert p.performance_index({"A": 80, "P": 50}, weights) == (None, pytest.approx(0.30))
+    value, coverage = p.performance_index({"A": 80, "P": 50}, weights)
+    assert value is None and coverage == pytest.approx(0.30)
 
 
 def test_ejemplo_mejoria_alpha() -> None:
@@ -45,7 +46,7 @@ def test_ejemplo_potencial_alpha() -> None:
     assert result is not None
     value, low, high = result
     assert value == pytest.approx(62.2, abs=0.01)
-    assert (low, high) == (pytest.approx(54.2, abs=0.01), pytest.approx(70.2, abs=0.01))
+    assert [low, high] == pytest.approx([54.2, 70.2], abs=0.01)
     assert p.potencial_alpha(55, 1000, None, 40) is None  # sin edad, n/d
 
 

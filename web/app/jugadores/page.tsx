@@ -6,12 +6,14 @@ import { z } from 'zod';
 
 import { ExcelDownloads } from '@/components/excel-downloads';
 import { PlayerMasterView } from '@/components/players/player-master';
+import { ARCHIVE_SOURCE, leagueLabel } from '@/lib/data/archive/team';
 import { getCatalog, getPlayerRows, getStatSets } from '@/lib/data/catalog';
+import { getSelectedTeam } from '@/lib/selected-team';
 
-export const metadata: Metadata = {
-  description:
-    'Estadísticas del plantel de Boca Juniors básquet por categoría: anotación, tiro, zonas, rebote, creación, defensa, impacto, forma y más.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const team = await getSelectedTeam();
+  return { description: `Estadísticas del plantel de ${team.name} básquet por categoría, una tabla por vez.` };
+}
 
 // Los parámetros de la URL vienen de afuera: se validan antes de usarlos (14.3).
 const searchSchema = z.object({
@@ -35,7 +37,13 @@ interface PageProps {
 export default async function JugadoresPage({ searchParams }: PageProps) {
   const raw = await searchParams;
   const params = searchSchema.parse({ conjunto: raw.conjunto, jugador: raw.jugador, estadistica: raw.estadistica });
-  const [catalog, sets, players] = await Promise.all([getCatalog(), getStatSets('jugador'), getPlayerRows()]);
+  const team = await getSelectedTeam();
+  const [label, catalog, sets, players] = await Promise.all([
+    leagueLabel(team),
+    getCatalog(),
+    getStatSets('jugador'),
+    getPlayerRows(),
+  ]);
 
   return (
     <div className="grid gap-6">
@@ -44,9 +52,11 @@ export default async function JugadoresPage({ searchParams }: PageProps) {
           <h1 className="page-title">
             <span className="title-trace">Jugadores</span>
           </h1>
-          <p className="mt-2 text-muted">Plantel de Boca · Liga Nacional 2026-27 · una tabla por categoría</p>
+          <p className="mt-2 text-muted">
+            Plantel de {team.isBoca ? 'Boca' : team.name} · {label} · una tabla por categoría
+          </p>
         </div>
-        <ExcelDownloads />
+        <ExcelDownloads team={team} />
       </div>
       {!catalog.ok || !sets.ok || !players.ok ? (
         <div role="alert" className="under-construction">
@@ -58,14 +68,17 @@ export default async function JugadoresPage({ searchParams }: PageProps) {
           players={players.data}
           catalog={catalog.data}
           sets={sets.data}
-          competitionName="Liga Nacional 2026-27"
+          competitionName={label}
+          source={team.isBoca ? 'Liga Nacional de Básquet; posición, altura y peso de Wikipedia' : ARCHIVE_SOURCE}
           initialPlayerId={params.jugador ?? null}
           initialStat={params.estadistica ?? null}
           initialSet={params.conjunto ?? null}
         />
       ) : (
         <p className="under-construction text-muted">
-          Todavía no hay partidos cargados. Se completan con la próxima actualización.
+          {team.isBoca
+            ? 'Todavía no hay partidos cargados. Se completan con la próxima actualización.'
+            : `Sin datos de jugadores de ${team.name}.`}
         </p>
       )}
       {players.ok ? (

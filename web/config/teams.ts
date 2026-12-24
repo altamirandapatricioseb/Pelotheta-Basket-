@@ -1,7 +1,6 @@
 // Selector de equipo de la landing (país → categoría → equipo). Los mismos diez países de Sudamérica
-// que Pelotheta fútbol, con la liga de básquet de cada uno. Hoy solo hay datos de Boca: todo lo demás
-// se muestra pero no se puede elegir (`available: false`). Cuando entre otro equipo, alcanza con
-// marcarlo acá. Ligas y clubes de los otros países: temporada 2026 o 2026-27, revisados el 15-nov-2026.
+// que Pelotheta fútbol, con la liga de básquet de cada uno. Es la lista fija: los clubes con datos
+// salen del archivo abierto (app/elegir/countries.ts); lo de acá se ve pero no se puede elegir, salvo Boca. Ligas y clubes de los otros países: temporada 2026 o 2026-27, revisados el 15-nov-2026.
 
 export interface Team {
   slug: string;
@@ -46,7 +45,7 @@ export const COUNTRIES: readonly Country[] = [
         slug: 'liga-nacional',
         name: 'Liga Nacional',
         teams: [
-          team('Boca Juniors', true),
+          { slug: 'arg-boca-juniors', name: 'Boca Juniors', available: true },
           ...list([
             'Quimsa',
             'Peñarol',
@@ -251,8 +250,13 @@ export const categoryAvailable = (c: Category) => c.teams.some((t) => t.availabl
 export const countryAvailable = (c: Country) => c.categories.some(categoryAvailable);
 
 /** Resuelve lo elegido desde la URL contra las listas cerradas: lo que no existe o no tiene datos se ignora. */
-export function resolveChoice(pais: string | null, categoria: string | null, equipo: string | null) {
-  const country = COUNTRIES.find((c) => c.slug === pais && countryAvailable(c));
+export function resolveChoice(
+  pais: string | null,
+  categoria: string | null,
+  equipo: string | null,
+  countries: readonly Country[] = COUNTRIES,
+) {
+  const country = countries.find((c) => c.slug === pais && countryAvailable(c));
   const category = country?.categories.find((c) => c.slug === categoria && categoryAvailable(c));
   const team = category?.teams.find((t) => t.slug === equipo && t.available);
   return { country, category, team };

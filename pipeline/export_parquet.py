@@ -32,10 +32,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from statistics import fmean, pstdev
 from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from pipeline import league_tables as lt
 
 SCHEMA_VERSION = 1
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +47,9 @@ PROCESSED = ROOT / "data" / "processed"
 OPEN_SOURCES = {
     "lnb": "Liga Nacional de Básquet (laliganacional.com.ar): resultados, citando la fuente",
     "fiba_livestats": "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente",
+    "lnb_brasil": "Liga Nacional de Basquete (lnb.com.br): resultados, citando la fuente",
     "pelotheta": "Cálculo propio de Pelotheta Θ",
+    "wikipedia": "Wikipedia en español, licencia CC BY-SA 4.0 (es.wikipedia.org)",
 }
 
 
@@ -74,6 +79,29 @@ LEAGUES = [
         PROCESSED / "spb",
         calendar_year=True,
     ),
+    League("bra-nbb", "BRA", "bra-nbb", "NBB", "lnb_brasil", PROCESSED / "bra-nbb"),
+    League(
+        "chi-liga-nacional",
+        "CHI",
+        "chi-liga-nacional",
+        "Liga Nacional de Básquetbol",
+        "fiba_livestats",
+        PROCESSED / "chi-liga-nacional",
+        calendar_year=True,
+    ),
+    # Ligas sin box score (sources/wikipedia_leagues.py): el código es el competition_uid y la carpeta.
+    *(
+        League(code, country, code, name, "wikipedia", PROCESSED / code, calendar_year=True)
+        for code, country, name in (
+            ("arg-liga-federal", "ARG", "Liga Federal"),
+            ("bol-libobasquet", "BOL", "Libobásquet"),
+            ("chi-liga-dos", "CHI", "Liga DOS"),
+            ("col-liga-profesional", "COL", "Liga Profesional de Baloncesto"),
+            ("ecu-basquet-pro", "ECU", "Liga Básquet Pro"),
+            ("par-liga-nacional", "PAR", "Liga Nacional"),
+            ("per-liga-nacional", "PER", "Liga Nacional"),
+        )
+    ),
 ]
 
 
@@ -95,6 +123,12 @@ TABLES = {
             "abierta",
             "Promedios cada 36 y percentiles contra la liga: cálculo propio",
         ),
+        Table("league_team_match", "abierta", "Partido a partido por equipo, con avanzados: cálculo propio"),
+        Table("team_strength", "abierta", "Elo, SRS y victorias pitagóricas: cálculo propio"),
+        Table("league_prediction", "abierta", "Predictor, backtest sin mirar el futuro: cálculo propio"),
+        Table("league_similarity", "abierta", "Jugadores más parecidos (100+ minutos): cálculo propio"),
+        Table("league_situation", "abierta", "Récord y Net Rating por situación: cálculo propio"),
+        Table("league_model", "abierta", "Coeficientes del predictor y perfil de cada club: cálculo propio"),
         Table("coverage", "abierta", "Cobertura por liga, temporada y tabla: cálculo propio"),
         # Crudo de la fuente: FIBA LiveStats no licencia su redistribución.
         Table("game", "restringida", "Partidos con DT y validación del play-by-play"),
@@ -225,19 +259,24 @@ def percentile(values: list[float], value: float) -> float:
     return round(100 * (below + 0.5 * equal) / len(values), 1)
 
 
-def player_seasons(games: list[dict[str, Any]], lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def player_seasons(
+    games: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    extras: dict[tuple[Any, Any], dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Totales, promedios cada 36 minutos, TS% y eFG% de cada jugador, con percentiles contra la liga."""
     names = {g["home_team_id"]: g["home_name"] for g in games} | {
         g["away_team_id"]: g["away_name"] for g in games
     }
     acc: dict[tuple[Any, Any], dict[str, Any]] = {}
+    present = {k for line in lines for k, v in line.items() if v is not None}  # columna sin dato = null
     for line in lines:
         key = (line["team_id"], line["source_player_id"])
         a = acc.setdefault(key, defaultdict(float) | {"name": line["name"]})
         a["pj"] += 1 if line["seconds"] else 0
         for stat in ("seconds", "pts", "fg2m", "fg2a", "fg3m", "fg3a", "ftm", "fta", "orb", "drb", "ast",
                      "stl", "tov", "blk", "pf_drawn"):  # fmt: skip
-            a[stat] += line[stat] or 0
+            a[stat] += line.get(stat) or 0
     rows = []
     for (team_id, pid), a in acc.items():
         if not a["seconds"]:
@@ -256,7 +295,13 @@ def player_seasons(games: list[dict[str, Any]], lines: list[dict[str, Any]]) -> 
             "pts": int(a["pts"]),
             "ts_pct": round(a["pts"] / shots, 3) if shots else None,
             "efg_pct": round((a["fg2m"] + 1.5 * a["fg3m"]) / fga, 3) if fga else None,
-            **{f"per36_{s}": round(36 * 60 * a[s] / a["seconds"], 2) for s in PER36},
+            **{
+                f"per36_{s}": round(36 * 60 * a[s] / a["seconds"], 2)
+                if s in present or (s == "reb" and {"orb", "drb"} <= present)
+                else None
+                for s in PER36
+            },
+            **{k: v for k, v in extras[(team_id, pid)].items() if k != "totals"},
         }
         rows.append(row)
     qualified = [r for r in rows if r["minutos"] * 60 >= MIN_SECONDS]
@@ -265,7 +310,27 @@ def player_seasons(games: list[dict[str, Any]], lines: list[dict[str, Any]]) -> 
         for r in rows:
             ok = r in qualified and r[stat] is not None and values
             r[f"pct_{stat}"] = percentile(values, r[stat]) if ok else None
+    estimate_zones(rows, qualified)
     return sorted(rows, key=lambda r: (r["team_name"], -r["minutos"]))
+
+
+# Plantel ideal 5-3-4 (web/lib/models/scouting.ts): el mismo reparto para estimar la zona.
+ZONES = (("Exterior", 5 / 12), ("Alero", 8 / 12), ("Interior", 1.0))
+
+
+def estimate_zones(rows: list[dict[str, Any]], qualified: list[dict[str, Any]]) -> None:
+    """Zona estimada por el perfil (la fuente no la informa): se ordena de perimetral a interior por
+    rebotes y tapas menos asistencias (escala z contra la liga). Sin minutos o sin esos datos, null."""
+    signs = {"per36_reb": 1, "per36_orb": 1, "per36_blk": 1, "per36_ast": -1}
+    pool = [r for r in qualified if all(r[k] is not None for k in signs)]
+    for r in rows:
+        r["zona_estimada"] = None
+    if len(pool) < 12:
+        return
+    stats = {k: (fmean(r[k] for r in pool), pstdev(r[k] for r in pool) or 1.0) for k in signs}
+    ranked = sorted(pool, key=lambda r: sum(s * (r[k] - stats[k][0]) / stats[k][1] for k, s in signs.items()))
+    for i, r in enumerate(ranked):
+        r["zona_estimada"] = next(zone for zone, top in ZONES if (i + 0.5) / len(ranked) <= top)
 
 
 # --- Escritura -----------------------------------------------------------------------------------------
@@ -276,7 +341,9 @@ def to_table(rows: list[dict[str, Any]]) -> pa.Table:
     return pa.Table.from_pydict({c: [r.get(c) for r in rows] for c in cols})
 
 
-def write_file(path: Path, rows: list[dict[str, Any]], table: Table, sources: list[str]) -> dict[str, Any]:
+def write_file(
+    path: Path, rows: list[dict[str, Any]], table: Table, sources: list[str], links: tuple[str, ...] = ()
+) -> dict[str, Any]:
     data = to_table(rows).replace_schema_metadata(
         {"schema_version": str(SCHEMA_VERSION), "tabla": table.name, "licencia": table.license,
          "fuentes": ",".join(sources)}
@@ -291,39 +358,148 @@ def write_file(path: Path, rows: list[dict[str, Any]], table: Table, sources: li
         "sha256": hashlib.sha256(body).hexdigest(),
         "licencia": table.license,
         "fuentes": sources,
-        "atribucion": [OPEN_SOURCES[s] for s in sources if s in OPEN_SOURCES],
+        "atribucion": [OPEN_SOURCES[s] for s in sources if s in OPEN_SOURCES] + list(links),
         "nota": table.note,
     }
 
 
-def league_tables(league: League) -> dict[int, dict[str, list[dict[str, Any]]]]:
-    """Las tablas de una liga, por temporada. Sin datos procesados, vacío."""
-    raw = {name: read_csv(league.folder / f"{name}.csv") for name in (*RAW_TABLES, "league_result")}
+def season_folders(league: League) -> list[Path]:
+    """La carpeta de la temporada en curso y las `<AAAA>` de las pasadas (la LNB, en `laliga/<AAAA>`)."""
+    past = league.folder / league.code if league.code == "laliga" else league.folder
+    return [league.folder, *sorted(d for d in past.glob("[0-9][0-9][0-9][0-9]") if d.is_dir())]
+
+
+def read_league(league: League) -> dict[str, list[dict[str, Any]]]:
+    """Los CSV de todas las temporadas; un partido repetido vale por la primera carpeta que lo trae."""
+    raw: dict[str, list[dict[str, Any]]] = {name: [] for name in (*RAW_TABLES, "league_result")}
+    for folder in season_folders(league):
+        for name, rows in raw.items():
+            seen = {r["source_game_id"] for r in rows}
+            rows += [r for r in read_csv(folder / f"{name}.csv") if r["source_game_id"] not in seen]
+    listed = {r["source_game_id"] for r in raw["league_result"]}
+    cols = ("source_game_id", "played_at", "home_team_id", "away_team_id", "home_name", "away_name",
+            "home_points", "away_points")  # fmt: skip
+    raw["league_result"] += [
+        {c: g[c] for c in cols} for g in raw["game"] if g["source_game_id"] not in listed
+    ]
+    return raw
+
+
+def official_teams(
+    tables: dict[str, list[dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Partidos, box de equipo y de jugador con el club que dice el fixture (un box score puede traer otro
+    nombre, y con él otro id). Devuelve copias: el crudo privado queda como vino."""
+    results = {r["source_game_id"]: r for r in tables["league_result"]}
+    ids: dict[tuple[Any, Any], Any] = {}
+    games = []
+    for g in tables["game"]:
+        if r := results.get(g["source_game_id"]):
+            for side in ("home", "away"):
+                ids[(g["source_game_id"], g[f"{side}_team_id"])] = r[f"{side}_team_id"]
+                g = g | {f"{side}_{k}": r[f"{side}_{k}"] for k in ("team_id", "name")}
+        games.append(g)
+    box, lines = (
+        [t | {"team_id": ids.get((t["source_game_id"], t["team_id"]), t["team_id"])} for t in tables[name]]
+        for name in ("team_game_stats", "player_game_stats")
+    )
+    return games, box, lines
+
+
+def attribution_links(league: League) -> dict[int, tuple[str, ...]]:
+    """Los enlaces permanentes (artículo y revisión) que dejó la corrida de Wikipedia, por temporada."""
+    out: dict[int, tuple[str, ...]] = {}
+    for folder in season_folders(league):
+        path = folder / "attribution.json"
+        if path.exists():
+            data = json.loads(path.read_text("utf-8"))
+            out[data["temporada"]] = tuple(f"Wikipedia, revisión usada: {url}" for url in data["enlaces"])
+    return out
+
+
+def published_standings(league: League) -> dict[int, list[dict[str, Any]]]:
+    """Las tablas ya armadas (`league_standing.csv`, de Wikipedia), por temporada."""
+    out = {}
+    for folder in season_folders(league):
+        rows = read_csv(folder / "league_standing.csv")
+        if not rows:
+            continue
+        if folder.name.isdigit():
+            season = int(folder.name)
+        else:  # sin carpeta de año: la columna `temporada` o, si no está, la temporada en curso
+            now = datetime.now(UTC).isoformat()
+            season = int(rows[0].get("temporada") or season_of(now, league.calendar_year))
+        out[season] = [
+            {**{k: v for k, v in r.items() if k != "temporada"}, "team_uid": slug(str(r["team_name"]))}
+            for r in rows
+        ]
+    return out
+
+
+def league_tables(league: League) -> tuple[dict[int, dict[str, list[dict[str, Any]]]], set[int]]:
+    """Las tablas de una liga por temporada y en cuáles la tabla es la de Wikipedia."""
+    raw = read_league(league)
     season_by_game = {
         g["source_game_id"]: season_of(str(g["played_at"]), league.calendar_year)
-        for g in raw["league_result"]
+        for g in (*raw["league_result"], *raw["game"])
     }
-    season_by_game |= {
-        g["source_game_id"]: season_of(str(g["played_at"]), league.calendar_year) for g in raw["game"]
-    }
+    # Lo bajado con --temporada es de esa temporada aunque termine en julio.
+    for folder in season_folders(league)[1:]:
+        for name in ("league_result", "game"):
+            for row in read_csv(folder / f"{name}.csv"):
+                season_by_game[row["source_game_id"]] = int(folder.name)
     out: dict[int, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     for name, rows in raw.items():
         for row in rows:
             season = season_by_game.get(row.get("source_game_id"))
             if season is not None:
                 out[season][name].append(row)
-    for tables in out.values():
+    # El predictor aprende de las temporadas anteriores: se calcula una vez y después se parte.
+    predicted: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    season_by_id = {str(k): v for k, v in season_by_game.items()}
+    for row in lt.predictions(raw["league_result"], slug):
+        predicted[season_by_id[row["source_game_id"]]].append(row)
+    for season, tables in out.items():
+        games, box, lines = official_teams(tables)
+        matches = lt.team_match(tables["league_result"], games, box, tables["game_period_score"], slug)
+        extras = lt.player_extras(games, lines, box)
+        players = player_seasons(games, lines, extras)
+        names = {g["home_team_id"]: g["home_name"] for g in games} | {
+            g["away_team_id"]: g["away_name"] for g in games
+        }
+        totals = {
+            (slug(str(names.get(team, team))), str(pid)): v["totals"] for (team, pid), v in extras.items()
+        }
         tables["league_standing"] = standings(tables["league_result"])
-        tables["league_team_season"] = team_seasons(tables["game"], tables["team_game_stats"])
-        tables["league_player_season"] = player_seasons(tables["game"], tables["player_game_stats"])
-    return out
+        tables["league_team_season"] = team_seasons(games, box)
+        tables["league_player_season"] = players
+        tables["league_team_match"] = matches
+        tables["team_strength"] = lt.team_strength(matches)
+        tables["league_prediction"] = predicted[season]
+        tables["league_model"] = lt.model(
+            [r for r in raw["league_result"] if season_by_game[r["source_game_id"]] <= season], slug
+        )
+        tables["league_similarity"] = lt.similarity(
+            [{**p, "totals": totals[(p["team_uid"], p["player_id"])]} for p in players]
+        )
+        tables["league_situation"] = lt.situations(matches, games, box)
+    wikipedia = set()
+    for season, rows in published_standings(league).items():
+        # Con resultados manda el cálculo propio, salvo en Wikipedia: solo trae los partidos con fecha.
+        from_wikipedia = league.source == "wikipedia" or season in attribution_links(league)
+        if from_wikipedia or not out[season]["league_standing"]:
+            out[season]["league_standing"] = rows
+            wikipedia.add(season)
+    return out, wikipedia
 
 
 def export(out: Path, leagues: list[League] = LEAGUES) -> dict[str, dict[str, Any]]:
     files: dict[str, list[dict[str, Any]]] = {"publico": [], "privado": []}
     coverage = []
     for league in leagues:
-        for season, tables in sorted(league_tables(league).items()):
+        seasons, wikipedia = league_tables(league)
+        links = attribution_links(league)
+        for season, tables in sorted(seasons.items()):
             part = f"pais={league.country}/liga={league.uid}/temporada={season}"
             for name, rows in tables.items():
                 table = TABLES[name]
@@ -334,17 +510,22 @@ def export(out: Path, leagues: list[League] = LEAGUES) -> dict[str, dict[str, An
                     continue
                 stamped = [{"competition_uid": league.uid, "season_year": season, **r} for r in rows]
                 visibility = "publico" if table.license == "abierta" else "privado"
-                sources = (
-                    [league.source]
-                    if name in (*RAW_TABLES, "league_result")
-                    else ["pelotheta", league.source]
-                )
+                origin = "wikipedia" if season in links else league.source
+                if name in (*RAW_TABLES, "league_result"):
+                    sources = [origin]
+                elif name == "league_standing" and season in wikipedia:
+                    sources = ["wikipedia"]
+                else:
+                    sources = ["pelotheta", origin]
                 rel = f"{part}/{name}.parquet"
                 files[visibility].append(
-                    {"ruta": rel, **write_file(out / visibility / rel, stamped, table, sources)}
+                    {
+                        "ruta": rel,
+                        **write_file(out / visibility / rel, stamped, table, sources, links.get(season, ())),
+                    }
                 )
     if coverage:
-        rel = "referencia/coverage.parquet"
+        rel = COVERAGE
         entry = write_file(out / "publico" / rel, coverage, TABLES["coverage"], ["pelotheta"])
         files["publico"].append({"ruta": rel, **entry})
     now = datetime.now(UTC).isoformat(timespec="seconds")
@@ -407,6 +588,39 @@ def keep_published(folder: Path, published: dict[str, Any] | None) -> None:
         (folder / "README.md").write_text(dataset_card(manifest), "utf-8")
 
 
+COVERAGE = "referencia/coverage.parquet"
+
+
+def keep_coverage(folder: Path, previous: list[dict[str, Any]]) -> None:
+    """La cobertura es un solo archivo: conserva las filas de ligas y temporadas que no se reescribieron."""
+    path = folder / COVERAGE
+    if not path.exists():
+        return
+    rows = pq.ParquetFile(path).read().to_pylist()
+    done = {(r["competition_uid"], r["temporada"]) for r in rows}
+    old = [r for r in previous if (r["competition_uid"], r["temporada"]) not in done]
+    if not old:
+        return
+    entry = write_file(path, old + rows, TABLES["coverage"], ["pelotheta"])
+    manifest_path = folder / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8"))
+    manifest["archivos"] = [f for f in manifest["archivos"] if f["ruta"] != COVERAGE]
+    manifest["archivos"].append({"ruta": COVERAGE, **entry})
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
+
+
+def published_coverage(repo: str, token: str | None) -> list[dict[str, Any]]:
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
+
+    try:
+        path = hf_hub_download(repo, COVERAGE, repo_type="dataset", token=token)
+    except (EntryNotFoundError, RepositoryNotFoundError):
+        return []
+    rows: list[dict[str, Any]] = pq.ParquetFile(path).read().to_pylist()
+    return rows
+
+
 def published_manifest(repo: str, token: str | None) -> dict[str, Any] | None:
     from huggingface_hub import hf_hub_download
     from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
@@ -430,6 +644,7 @@ def push(out: Path, public_repo: str, private_repo: str | None, token: str) -> N
         keep_published(out / "privado", published_manifest(private_repo, token))
         api.upload_folder(repo_id=private_repo, repo_type="dataset", folder_path=out / "privado",
                           commit_message=message)  # fmt: skip
+    keep_coverage(out / "publico", published_coverage(public_repo, token))
     keep_published(out / "publico", published_manifest(public_repo, token))
     api.upload_folder(repo_id=public_repo, repo_type="dataset", folder_path=out / "publico",
                       commit_message=message)  # fmt: skip

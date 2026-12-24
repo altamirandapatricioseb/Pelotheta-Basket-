@@ -256,7 +256,7 @@ export function StatDetailView({ detail, backHref, query }: { detail: StatDetail
           ) : null}
         </section>
       ) : (
-        <p className="text-muted">Sin partidos con dato para esta estadística.</p>
+        <p className="text-muted">Sin datos de partidos para esta estadística.</p>
       )}
 
       {last ? (
@@ -265,8 +265,8 @@ export function StatDetailView({ detail, backHref, query }: { detail: StatDetail
             Último partido
           </h2>
           <p className="text-sm">
-            {fullDate(last.date)} · {last.home ? 'Boca vs' : 'Boca en cancha de'} {last.opponent} · {last.pointsFor}-
-            {last.pointsAgainst} ({last.competition}) ·{' '}
+            {fullDate(last.date)} · {detail.club} {last.home ? 'vs' : 'en cancha de'} {last.opponent} · {last.pointsFor}
+            -{last.pointsAgainst} ({last.competition}) ·{' '}
             <Link
               href={`/partido/${String(last.matchId)}`}
               className="focus-ring font-semibold text-link hover:underline"

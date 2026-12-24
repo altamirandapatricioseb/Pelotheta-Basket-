@@ -78,7 +78,7 @@ def cases(report: Path, prefix: str) -> list[tuple[str, str, str]]:
 def rows(junit_dir: Path) -> list[list[str]]:
     version = os.environ.get("GITHUB_SHA", "")[:7] or "local"
     today = date.today().isoformat()
-    result = []
+    result: list[list[str]] = []
     for name in ("pytest", "vitest", "playwright"):
         report = junit_dir / f"{name}.xml"
         if not report.exists():

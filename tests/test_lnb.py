@@ -271,7 +271,29 @@ def test_reloj_que_retrocede_es_error_critico() -> None:
     assert reconstruct(events).errors
 
 
+def test_un_campo_no_publicado_no_se_compara() -> None:
+    match = lnb.parse_match(synthetic_page())
+    player = match.home.players[0]
+    player.blk_against = None  # type: ignore[assignment]  # como la NBB
+    assert validate(match).critical == []
+    player.plus_minus += 1  # un valor presente que no coincide sigue yendo a cuarentena
+    assert validate(match).critical
+
+
 # --- Partidos reales en caché (opcional) -------------------------------------------------------
+
+# Boca-San Martín (C): a las 2:07 del segundo cuarto la fuente anota cambios y canastas en un orden que
+# no coincide con su propio +/- (dos dobles acreditados a otro quinteto). Va a cuarentena.
+_INCOHERENTES = {
+    "bbc1716f": [
+        "BARREIRO, A.: +/- 21 (jugadas) y 19 (box score)",
+        "LEMA, L.: +/- 3 (jugadas) y 5 (box score)",
+        "GOROSITO, J.: +/- -16 (jugadas) y -18 (box score)",
+        "MOREIRA, D.: +/- -15 (jugadas) y -13 (box score)",
+        "REARTE, M.: +/- -23 (jugadas) y -21 (box score)",
+        "BERRA, L.: +/- -12 (jugadas) y -14 (box score)",
+    ]
+}
 
 
 def _cached_match_pages() -> list[Path]:
@@ -291,7 +313,10 @@ def test_partidos_reales_reconstruidos(page: Path) -> None:
     check = validate(match)
     # Los 6 de Boca validan completos (3-nov-2026). De otros equipos, 11 de 43 tienen el reloj de la
     # fuente desordenado y van a cuarentena: acá alcanza con que se procesen sin romper.
-    if lnb.BOCA_TEAM_ID in (match.home.team_id, match.away.team_id):
+    if page.stem[:8] in _INCOHERENTES:
+        assert check.critical == _INCOHERENTES[page.stem[:8]]
+        assert not check.pbp_ok
+    elif lnb.BOCA_TEAM_ID in (match.home.team_id, match.away.team_id):
         assert check.critical == []
     else:
         assert isinstance(check.pbp_ok, bool)

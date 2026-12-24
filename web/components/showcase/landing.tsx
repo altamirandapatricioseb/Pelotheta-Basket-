@@ -28,7 +28,11 @@ import { Verbs } from './verbs';
 import { Wordmark } from './wordmark';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
-const SOURCES = ['Liga Nacional de Básquet (laliganacional.com.ar)', 'Wikipedia (posiciones y fichas)'];
+const SOURCES = [
+  'Liga Nacional de Básquet (laliganacional.com.ar)',
+  'FIBA LiveStats (Genius Sports), NBB (lnb.com.br)',
+  'Wikipedia (posiciones, fichas y tablas)',
+];
 
 export function ShowcaseLanding({ shots }: ShowcaseData) {
   // Héroe: 220 vh de recorrido con la escena pegada. El canvas sigue al scroll con inercia.
@@ -187,8 +191,8 @@ export function ShowcaseLanding({ shots }: ShowcaseData) {
             </div>
           </div>
           <p className="show-foot__legal">
-            Proyecto de portfolio sin fines comerciales. Datos: Liga Nacional de Básquet (laliganacional.com.ar), solo
-            estadísticas derivadas. Hecho en Argentina.
+            Proyecto de portfolio sin fines comerciales. Datos: las ligas de la Conmebol (liga, FIBA LiveStats, NBB y
+            Wikipedia), solo estadísticas derivadas. Hecho en Argentina.
           </p>
         </footer>
       </div>

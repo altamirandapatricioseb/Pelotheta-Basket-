@@ -26,6 +26,8 @@ jobs:
       - run: uv sync --locked
       - name: Ruff (lint, formato y reglas de seguridad S)
         run: uv run ruff check . && uv run ruff format --check .
+      - name: Mypy (tipos)
+        run: uv run mypy .
       - name: Pytest (sin red; test_rls se saltea sin variables)
         run: uv run pytest -q
       - name: Auditoría de dependencias Python

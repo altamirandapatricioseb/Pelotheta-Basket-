@@ -58,6 +58,9 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
     );
   }
   const updated = run.trainedAt;
+  const archive = run.params.archivo === true;
+  const minMinutes = num(run.params.min_minutes) ?? 120;
+  const source = archive ? 'FIBA LiveStats (Genius Sports), NBB (lnb.com.br), cálculo propio cada 36 minutos' : SOURCE;
   const features = (Array.isArray(run.params.features) ? run.params.features : []) as { id: string; label: string }[];
   const byId = new Map(styles.map((s) => [s.playerId, s]));
   const short = shortLabels(features.map((f) => f.label));
@@ -117,7 +120,7 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
                 label: 'Minutos',
                 value: String(facts[target.playerId]?.minutes ?? 'n/d'),
                 hint: `${String(facts[target.playerId]?.games ?? 'n/d')} partidos · ${years(facts[target.playerId]?.age)} años`,
-                help: 'Minutos jugados en la Liga Nacional. Las alternativas necesitan al menos 120 para que las tasas cada 36 no sean ruido.',
+                help: `Minutos jugados en la liga. Las alternativas necesitan al menos ${String(minMinutes)} para que las tasas cada 36 no sean ruido.`,
               },
               {
                 label: 'Más parecido',
@@ -129,7 +132,7 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
                 label: 'Opciones',
                 value: String(mine.length),
                 hint: `${String(bySection('externo').length)} de afuera · ${String(bySection('dupla').length)} duplas · ${String(bySection('club').length)} del plantel`,
-                help: `Se compara contra ${String(others)} jugadores de otros clubes de la liga con 120 minutos o más (de ${String(othersTotal)} que jugaron).`,
+                help: `Se compara contra ${String(others)} jugadores de otros clubes de la liga con ${String(minMinutes)} minutos o más (de ${String(othersTotal)} que jugaron).`,
               },
             ]}
           />
@@ -141,7 +144,9 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
         return (
           <Section key={sec.id} id={`alt-${sec.id}`} title={sec.title} intro={sec.intro}>
             {rows.length === 0 ? (
-              <p className="text-muted">{sec.empty}</p>
+              <p className="text-muted">
+                {archive && sec.id === 'dupla' ? 'Sin datos: esta liga no publica duplas.' : sec.empty}
+              </p>
             ) : (
               <SortableTable
                 caption={`${sec.title}: alternativas para ${target?.name ?? ''}, de la más parecida a la menos`}
@@ -193,7 +198,7 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
                     id: 'games',
                     label: 'PJ',
                     numeric: true,
-                    help: 'Partidos jugados en la Liga Nacional.',
+                    help: 'Partidos jugados en la liga.',
                     value: (a) => a.members[0]?.games ?? null,
                     render: (a) => a.members.map((m) => String(m.games ?? 'n/d')).join(' y '),
                   },
@@ -216,91 +221,97 @@ export function AlternativesView({ team, run, styles, alternatives, initialPlaye
         );
       })}
 
-      <Section
-        id="perfiles"
-        title="Perfiles de juego (K-means)"
-        intro="K-means agrupa a todos los jugadores de la liga por cercanía en esas 12 estadísticas; el nombre de cada grupo sale de sus dos rasgos más fuertes. El mapa los proyecta en las dos direcciones de mayor varianza: en gris, el resto de la liga."
-      >
-        <Tiles
-          items={[
-            {
-              label: 'Perfiles (k)',
-              value: String(num(run.metrics.k) ?? 'n/d'),
-              hint: 'Elegido por la silueta más alta',
-            },
-            { label: 'Silueta', value: dec2(num(run.metrics.silhouette)), hint: '−1 a 1: qué tan separados' },
-            {
-              label: 'Varianza en el mapa',
-              value: pct((share[0] ?? 0) + (share[1] ?? 0)),
-              hint: 'Dos componentes principales',
-            },
-          ]}
-        />
-        <div className="chart-grid-layout">
-          <ChartCard
-            id="alt-mapa"
-            number="A2"
-            title="Plantel por perfil de juego, en la liga"
-            source={SOURCE}
-            updated={updated}
-            table={{
-              head: ['Jugador', 'Perfil', 'Componente 1', 'Componente 2'],
-              rows: sorted.map((s) => [s.name, s.label, s.pc1, s.pc2]),
-            }}
-          >
-            <ScatterChart
-              points={[
-                ...cloud.map((c) => ({ x: c.pc1, y: c.pc2, label: `${c.name} (${c.team})`, slot: 9 as const })),
-                ...styles.map((s) => ({
-                  x: s.pc1,
-                  y: s.pc2,
-                  label: `${s.name} · ${s.label}`,
-                  slot: slotOf(s.label),
-                })),
-              ]}
-              groups={labels.map((l) => ({ label: l, slot: slotOf(l) }))}
-              xLabel={`Componente 1 (${pct(share[0])})`}
-              yLabel={`Componente 2 (${pct(share[1])})`}
-              label="Mapa de perfiles de juego del plantel sobre el resto de la liga"
-            />
-          </ChartCard>
-          <ChartCard
-            id="alt-silueta"
-            number="A3"
-            title="¿Cuántos perfiles? Silueta según k"
-            source={SOURCE}
-            updated={updated}
-            table={{ head: ['k', 'Silueta'], rows: curve.map((c) => [c.k, c.silhouette]) }}
-          >
-            <BarChart
-              labels={curve.map((c) => `k = ${String(c.k)}`)}
-              series={[{ id: 'sil', label: 'Silueta', slot: 1, values: curve.map((c) => c.silhouette) }]}
-              highlight={curve.findIndex((c) => c.k === num(run.metrics.k))}
-              label="Silueta media para cada cantidad de grupos"
-            />
-          </ChartCard>
-          <ChartCard
-            id="alt-correlacion"
-            number="A4"
-            title="Qué estadísticas van juntas (correlación r)"
-            source={SOURCE}
-            updated={updated}
-            coverage="Cerca de 1 suben juntas; cerca de −1, una sube cuando la otra baja"
-            table={{
-              head: ['', ...features.map((f) => f.label)],
-              rows: features.map((f, i) => [f.label, ...(corr[i] ?? [])]),
-            }}
-          >
-            <Heatmap
-              rows={features.map((f) => f.label)}
-              cols={features.map((f) => short(f.label))}
-              values={corr}
-              diverging
-              label="Correlación entre las estadísticas usadas para agrupar"
-            />
-          </ChartCard>
-        </div>
-      </Section>
+      {archive ? (
+        <Section id="perfiles" title="Perfiles de juego (K-means)">
+          <p className="text-muted">Sin datos: el archivo de esta liga no publica los grupos de K-means.</p>
+        </Section>
+      ) : (
+        <Section
+          id="perfiles"
+          title="Perfiles de juego (K-means)"
+          intro="K-means agrupa a todos los jugadores de la liga por cercanía en esas 12 estadísticas; el nombre de cada grupo sale de sus dos rasgos más fuertes. El mapa los proyecta en las dos direcciones de mayor varianza: en gris, el resto de la liga."
+        >
+          <Tiles
+            items={[
+              {
+                label: 'Perfiles (k)',
+                value: String(num(run.metrics.k) ?? 'n/d'),
+                hint: 'Elegido por la silueta más alta',
+              },
+              { label: 'Silueta', value: dec2(num(run.metrics.silhouette)), hint: '−1 a 1: qué tan separados' },
+              {
+                label: 'Varianza en el mapa',
+                value: pct((share[0] ?? 0) + (share[1] ?? 0)),
+                hint: 'Dos componentes principales',
+              },
+            ]}
+          />
+          <div className="chart-grid-layout">
+            <ChartCard
+              id="alt-mapa"
+              number="A2"
+              title="Plantel por perfil de juego, en la liga"
+              source={source}
+              updated={updated}
+              table={{
+                head: ['Jugador', 'Perfil', 'Componente 1', 'Componente 2'],
+                rows: sorted.map((s) => [s.name, s.label, s.pc1, s.pc2]),
+              }}
+            >
+              <ScatterChart
+                points={[
+                  ...cloud.map((c) => ({ x: c.pc1, y: c.pc2, label: `${c.name} (${c.team})`, slot: 9 as const })),
+                  ...styles.map((s) => ({
+                    x: s.pc1,
+                    y: s.pc2,
+                    label: `${s.name} · ${s.label}`,
+                    slot: slotOf(s.label),
+                  })),
+                ]}
+                groups={labels.map((l) => ({ label: l, slot: slotOf(l) }))}
+                xLabel={`Componente 1 (${pct(share[0])})`}
+                yLabel={`Componente 2 (${pct(share[1])})`}
+                label="Mapa de perfiles de juego del plantel sobre el resto de la liga"
+              />
+            </ChartCard>
+            <ChartCard
+              id="alt-silueta"
+              number="A3"
+              title="¿Cuántos perfiles? Silueta según k"
+              source={source}
+              updated={updated}
+              table={{ head: ['k', 'Silueta'], rows: curve.map((c) => [c.k, c.silhouette]) }}
+            >
+              <BarChart
+                labels={curve.map((c) => `k = ${String(c.k)}`)}
+                series={[{ id: 'sil', label: 'Silueta', slot: 1, values: curve.map((c) => c.silhouette) }]}
+                highlight={curve.findIndex((c) => c.k === num(run.metrics.k))}
+                label="Silueta media para cada cantidad de grupos"
+              />
+            </ChartCard>
+            <ChartCard
+              id="alt-correlacion"
+              number="A4"
+              title="Qué estadísticas van juntas (correlación r)"
+              source={source}
+              updated={updated}
+              coverage="Cerca de 1 suben juntas; cerca de −1, una sube cuando la otra baja"
+              table={{
+                head: ['', ...features.map((f) => f.label)],
+                rows: features.map((f, i) => [f.label, ...(corr[i] ?? [])]),
+              }}
+            >
+              <Heatmap
+                rows={features.map((f) => f.label)}
+                cols={features.map((f) => short(f.label))}
+                values={corr}
+                diverging
+                label="Correlación entre las estadísticas usadas para agrupar"
+              />
+            </ChartCard>
+          </div>
+        </Section>
+      )}
     </div>
   );
 }

@@ -59,6 +59,8 @@ interface PlayerMasterProps {
   initialPlayerId: number | null;
   initialStat: string | null;
   initialSet: string | null;
+  /** De dónde salen los datos (pie de la tabla). */
+  source: string;
 }
 
 function initials(name: string): string {
@@ -81,6 +83,7 @@ export function PlayerMasterView({
   initialPlayerId,
   initialStat,
   initialSet,
+  source,
 }: PlayerMasterProps) {
   const byId = useMemo(() => new Map(catalog.map((s) => [s.id, s])), [catalog]);
   const [setId, setSetId] = useState(
@@ -296,7 +299,7 @@ export function PlayerMasterView({
                   );
                 })}
               </dl>
-              {current.minutes < SMALL_SAMPLE_MINUTES ? (
+              {byId.has('ewa') && current.minutes < SMALL_SAMPLE_MINUTES ? (
                 <p className="text-xs text-warn">
                   Muestra pequeña: menos de {SMALL_SAMPLE_MINUTES} minutos. NR, EWA, ELA, Mejoría y Potencial se leen
                   con cautela.
@@ -328,9 +331,11 @@ export function PlayerMasterView({
                 Fórmula: <span className="font-semibold text-fg">{shown.formula}</span>
               </p>
             ) : null}
-            <p className="text-sm text-muted">
-              Unidad: {per36 && shown.per36 ? `${shown.unit} cada 36 minutos` : shown.unit}
-            </p>
+            {shown.unit ? (
+              <p className="text-sm text-muted">
+                Unidad: {per36 && shown.per36 ? `${shown.unit} cada 36 minutos` : shown.unit}
+              </p>
+            ) : null}
             {current ? (
               <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-2">
                 <p
@@ -384,7 +389,7 @@ export function PlayerMasterView({
           </select>
         </label>
         <div role="group" aria-label="Filtrar por posición" className="flex flex-wrap gap-2">
-          {POSITIONS.map((p) => (
+          {(players.some((p) => p.position) ? POSITIONS : []).map((p) => (
             <button
               key={p}
               type="button"
@@ -631,8 +636,8 @@ export function PlayerMasterView({
       </div>
       <p className="flex items-center gap-2 text-xs text-muted">
         <InfoIcon size={14} aria-hidden="true" />
-        Liga Nacional 2026-27. * = estimada (calculada con un supuesto). n/d = no disponible en las fuentes gratuitas.
-        Fuente: Liga Nacional de Básquet; posición, altura y peso de Wikipedia.
+        {competitionName}. * = estimada (calculada con un supuesto). n/d = no disponible en las fuentes gratuitas.
+        Fuente: {source}.
       </p>
     </div>
   );

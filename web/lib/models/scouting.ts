@@ -10,6 +10,9 @@ export type PriceUnit = 'USD' | 'min';
 
 /** Zona de cada posición clásica (la misma de Comparar). */
 export const GROUP_OF: Record<string, Group> = {
+  // Las zonas estimadas del archivo ya vienen como zona.
+  Exterior: 'Exterior',
+  Interior: 'Interior',
   Base: 'Exterior',
   Escolta: 'Exterior',
   Alero: 'Alero',

@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { getArchivePlayerRows } from '@/lib/data/archive/players';
+import { ARCHIVE_STATS, archiveSets, getArchiveMatches } from '@/lib/data/archive/team';
+import { getSelectedTeam } from '@/lib/selected-team';
 import { type DataResult, fetchAll } from '@/lib/data/players';
 import type { PlayerRow, SetScope, StatDef, StatLevel, StatRule, StatSet, TeamMatchRow } from '@/lib/stats/catalog';
 import { createApiClient } from '@/lib/supabase/server';
@@ -21,6 +24,7 @@ function fail(cause: unknown): { ok: false; code: 'PEL-DB-001'; detail: string }
 /** Catálogo completo (jugador y equipo comparten algunas estadísticas, como eFG% o TOV%). */
 export async function getCatalog(): Promise<DataResult<StatDef[]>> {
   try {
+    if (!(await getSelectedTeam()).isBoca) return { ok: true, data: ARCHIVE_STATS };
     const { data, error } = await createApiClient()
       .from('stat_catalog')
       .select(
@@ -64,6 +68,7 @@ export async function getCatalog(): Promise<DataResult<StatDef[]>> {
 /** Conjuntos de columnas (el desplegable de categoría) de una entidad, en su orden. */
 export async function getStatSets(entity: 'jugador' | 'equipo'): Promise<DataResult<StatSet[]>> {
   try {
+    if (!(await getSelectedTeam()).isBoca) return { ok: true, data: archiveSets(entity) };
     const client = createApiClient();
     const rows = await fetchAll((from, to) =>
       client
@@ -104,9 +109,11 @@ export function numericStats(json: unknown): Record<string, number> {
   return out;
 }
 
-/** Plantel de Boca con todas sus estadísticas de temporada y la ficha (Interfaz 3), de más a menos minutos. */
+/** Plantel del club elegido (Boca desde la base) con todas sus estadísticas de temporada y la ficha (Interfaz 3), de más a menos minutos. */
 export async function getPlayerRows(): Promise<DataResult<PlayerRow[]>> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) return { ok: true, data: await getArchivePlayerRows(team) };
     const client = createApiClient();
     const [summary, bios, stats] = await Promise.all([
       client.from('player_summary').select('player_id, full_name, known_as, shirt_number, matches, minutes').limit(200),
@@ -154,9 +161,11 @@ export async function getPlayerRows(): Promise<DataResult<PlayerRow[]>> {
   }
 }
 
-/** Partidos de Boca con todas sus estadísticas por partido (Interfaz 2), por fecha. */
+/** Partidos del club elegido con todas sus estadísticas por partido (Interfaz 2), por fecha. */
 export async function getTeamMatches(): Promise<DataResult<TeamMatchRow[]>> {
   try {
+    const team = await getSelectedTeam();
+    if (!team.isBoca) return { ok: true, data: await getArchiveMatches(team) };
     const { data, error } = await createApiClient()
       .from('boca_game')
       .select('game_id, game_date, is_home, opponent, points_for, points_against, stats')

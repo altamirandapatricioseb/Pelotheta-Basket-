@@ -8,25 +8,26 @@ export default function Page() {
       <section className="grid gap-2">
         <h2 className="text-xl font-bold">Qué datos se publican y para qué</h2>
         <p>
-          Pelotheta Θ es un proyecto de portfolio sin fines comerciales que analiza el rendimiento de Boca Juniors en
-          básquet. Publica estadísticas deportivas de partidos y, de cada jugador del plantel, los datos que usa alguna
-          estadística: nombre, posición, número, edad, altura, peso y nacionalidad. La edad se calcula y la fecha de
-          nacimiento no se muestra.
+          Pelotheta Θ es un proyecto de portfolio sin fines comerciales que analiza el rendimiento de clubes de básquet
+          de Sudamérica. Publica estadísticas deportivas de partidos y, de cada jugador del plantel, los datos que usa
+          alguna estadística: nombre, posición, número, edad, altura, peso y nacionalidad. La edad se calcula y la fecha
+          de nacimiento no se muestra.
         </p>
       </section>
       <section className="grid gap-2">
         <h2 className="text-xl font-bold">De dónde salen</h2>
         <p>
           De las planillas públicas de la Liga Nacional de Básquet (box scores y play-by-play) y del plantel publicado
-          en Wikipedia. Se publican solo estadísticas derivadas: el play-by-play crudo y las coordenadas de los tiros no
-          se republican. Cada dato conserva su fuente.
+          en Wikipedia; los clubes de las demás ligas, de FIBA LiveStats (Genius Sports), NBB (lnb.com.br) y de
+          Wikipedia. Se publican solo estadísticas derivadas: el play-by-play crudo y las coordenadas de los tiros no se
+          republican. Cada dato conserva su fuente.
         </p>
       </section>
       <section className="grid gap-2">
         <h2 className="text-xl font-bold">Visitantes</h2>
         <p>
           El sitio no tiene cuentas ni formularios, no usa cookies de terceros ni analítica, y no guarda datos de quien
-          lo visita. La única cookie es la del tema claro u oscuro que elegís, y queda en tu navegador.
+          lo visita. Las únicas cookies son las del tema, el equipo y la temporada que elegís, y quedan en tu navegador.
         </p>
       </section>
       <section className="grid gap-2">
