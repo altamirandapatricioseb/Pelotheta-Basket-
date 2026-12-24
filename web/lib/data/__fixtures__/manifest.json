@@ -1,0 +1,73 @@
+{
+ "schema_version": 1,
+ "generado": "2026-12-24T15:45:43+00:00",
+ "visibilidad": "publico",
+ "archivos": [
+  {
+   "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_result.parquet",
+   "tabla": "league_result",
+   "filas": 56,
+   "bytes": 4722,
+   "sha256": "5ef01bfb17b61fa1935db1ff8845b18aab830fbee10bacc3fc98ceb5f0f7281d",
+   "licencia": "abierta",
+   "fuentes": [
+    "fiba_livestats"
+   ],
+   "atribucion": [
+    "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+   ],
+   "nota": "Resultados de liga (hechos, citando la fuente)"
+  },
+  {
+   "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_standing.parquet",
+   "tabla": "league_standing",
+   "filas": 12,
+   "bytes": 5083,
+   "sha256": "e63e5253af2271b66553a2f6db4f5eb96f328141ebc14a8b9f265a0b2f1bf203",
+   "licencia": "abierta",
+   "fuentes": [
+    "pelotheta",
+    "fiba_livestats"
+   ],
+   "atribucion": [
+    "Cálculo propio de Pelotheta Θ",
+    "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+   ],
+   "nota": "Tabla: cálculo propio sobre los resultados"
+  },
+  {
+   "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_team_season.parquet",
+   "tabla": "league_team_season",
+   "filas": 12,
+   "bytes": 3859,
+   "sha256": "cc86ddb01f38bd7e1d381ca85c112a39f9dbafda1dc58ffe66e999e49fffb829",
+   "licencia": "abierta",
+   "fuentes": [
+    "pelotheta",
+    "fiba_livestats"
+   ],
+   "atribucion": [
+    "Cálculo propio de Pelotheta Θ",
+    "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+   ],
+   "nota": "Ratings de equipo (posesiones, ORtg, DRtg): cálculo propio"
+  },
+  {
+   "ruta": "pais=URU/liga=uru-liga-uruguaya/temporada=2026/league_player_season.parquet",
+   "tabla": "league_player_season",
+   "filas": 177,
+   "bytes": 26214,
+   "sha256": "47edae00ca1dac5f0de1ae2cf073160dde37743ec58fecddb216c220d35488a6",
+   "licencia": "abierta",
+   "fuentes": [
+    "pelotheta",
+    "fiba_livestats"
+   ],
+   "atribucion": [
+    "Cálculo propio de Pelotheta Θ",
+    "FIBA LiveStats (Genius Sports) de cada federación: resultados, citando la fuente"
+   ],
+   "nota": "Promedios cada 36 y percentiles contra la liga: cálculo propio"
+  }
+ ]
+}
