@@ -29,6 +29,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cache
 from typing import Any
 
 from pipeline import metrics as m
@@ -104,6 +105,7 @@ PROFILE_KEYS = (
 )
 
 
+@cache
 def norm(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return " ".join(plain.replace("(", " ").replace(")", " ").split())
@@ -319,10 +321,12 @@ def prepare(results: Sequence[Result], boxes: Sequence[Box]) -> list[Prepared]:
     """Variables de cada partido de la LNB con solo lo anterior."""
     out = []
     ordered = sorted(results, key=lambda r: r.date)
+    day, st = "", State()
     for idx, g in enumerate(ordered):
         if g.league != LEAGUE_CODE or sum(1 for r in ordered[:idx] if r.league == LEAGUE_CODE) < MIN_PRIOR:
             continue
-        st = build_state(ordered, boxes, g.date)
+        if g.date != day:  # los del mismo día parten del mismo estado
+            day, st = g.date, build_state(ordered, boxes, g.date)
         h, a = g.keys
         ph, pa = st.profiles.get(h, NEUTRAL), st.profiles.get(a, NEUTRAL)
         rh, ra = _rest(st, h, g.date), _rest(st, a, g.date)

@@ -1,6 +1,7 @@
 import { CaretDownIcon, FileXlsIcon } from '@phosphor-icons/react/dist/ssr';
 
 import { readPublicEnv } from '@/lib/env';
+import { SEASON, seasonLabel } from '@/lib/season';
 import type { SelectedTeam } from '@/lib/selected-team';
 
 /** Nombre del libro en el bucket `exports` (igual que `pipeline/excel.py: FILE_NAME`). */
@@ -40,7 +41,7 @@ export function ExcelDownloads({ team }: { team: SelectedTeam }) {
           <li>
             <a href={`${base}/${BOOK_FILE}`} download className="focus-ring">
               <FileXlsIcon size={16} aria-hidden="true" />
-              Liga Nacional 2026-27
+              Liga Nacional {seasonLabel('arg-liga-nacional', SEASON)}
             </a>
           </li>
         </ul>

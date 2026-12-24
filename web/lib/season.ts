@@ -1,9 +1,9 @@
 // Selector de temporada: cookie como la del club. El año es el de inicio (2026-27 → 2026), con el mismo
-// corte que `export_parquet.season_of`.
-// shortcut: se calcula al cargar el módulo; una instancia viva al 1 de julio muestra la anterior hasta
+// corte que `pipeline.season.current_season`: la LNB arranca en septiembre.
+// shortcut: se calcula al cargar el módulo; una instancia viva al 1 de septiembre muestra la anterior hasta
 // el próximo arranque en frío.
 export const currentSeason = (today: Date = new Date()): number =>
-  today.getMonth() >= 6 ? today.getFullYear() : today.getFullYear() - 1;
+  today.getMonth() >= 8 ? today.getFullYear() : today.getFullYear() - 1;
 
 export const SEASON = currentSeason();
 export const SEASON_COOKIE = 'temporada';

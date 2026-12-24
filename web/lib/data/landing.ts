@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getArchiveLeagueGames, getArchiveMatches, leagueLabel } from '@/lib/data/archive/team';
+import { SEASON, seasonLabel } from '@/lib/season';
 import { getSelectedTeam } from '@/lib/selected-team';
 import { getCatalog, getPlayerRows, getTeamMatches } from '@/lib/data/catalog';
 import type { Line } from '@/lib/data/details';
@@ -95,7 +96,7 @@ export async function getLandingData(): Promise<LandingData | null> {
       ]);
     if (!matches.ok || !players.ok || !catalog.ok || periods.error) return null;
     return {
-      team: { short: team.short, name: team.name, league: 'Liga Nacional 2026-27', isBoca: true },
+      team: { short: team.short, name: team.name, league: `Liga Nacional ${seasonLabel('arg-liga-nacional', SEASON)}`, isBoca: true },
       matches: matches.data,
       players: players.data,
       catalog: catalog.data,

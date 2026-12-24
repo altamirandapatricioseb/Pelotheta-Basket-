@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 
 from pipeline import excel
+from pipeline.season import SEASON_LABEL
 
 OUT = Path(__file__).resolve().parents[1] / "data" / "powerbi"
 MONTHS = (
@@ -41,7 +42,7 @@ MONTHS = (
     "diciembre",
 )
 DAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-COMPETITION = ("lnb", "Liga Nacional 2026-27")
+COMPETITION = ("lnb", f"Liga Nacional {SEASON_LABEL}")
 
 Table = tuple[list[str], list[list[Any]]]
 

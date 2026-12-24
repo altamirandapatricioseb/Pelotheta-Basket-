@@ -36,7 +36,7 @@ Fuera de alcance por sus términos: Sofascore y FIBA.basketball (no se redistrib
 3. **Automatización** (hecho): `export.yml` (todas las noches), `quota.yml` (lunes, aviso al 80 %) y `archive.yml` (2 de agosto, respaldo de la temporada que cerró).
 4. **Ligas de FIBA LiveStats** (Uruguay y Venezuela hechas): el fixture público de Genius Sports da los ids; la temporada en curso es la competición de id más alto cuyo nombre encaja (`sources/fiba_livestats.LEAGUES`). Falta Chile.
 5. **Web por club** (pendiente): que cada interfaz de Boca exista para cada club leyendo el Parquet público; los faltantes se ven vacíos, nunca 0.
-6. **Historia** (pendiente): temporadas pasadas, liga por liga.
+6. **Historia**: temporadas pasadas, de la más nueva a la más vieja (`backfill.yml`, todos los días).
 
 ## Lo que tiene que hacer el dueño
 

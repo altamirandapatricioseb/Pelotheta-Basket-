@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Any
 
 import pyarrow.parquet as pq
+import pytest
 
 from pipeline import export_parquet as ep
+from pipeline.match_predictor import MAX_SEASONS
 
 STATS = {
     "fg2m": 2,
@@ -202,3 +204,25 @@ def test_zona_estimada() -> None:
     ]
     ep.estimate_zones(rows, rows)
     assert [r["zona_estimada"] for r in rows] == ["Exterior"] * 5 + ["Alero"] * 3 + ["Interior"] * 4
+
+
+def test_predictor_usa_solo_las_ultimas_temporadas(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Con todo el historial la exportación crece al cuadrado: cada temporada mira MAX_SEASONS."""
+    for year in range(2015, 2021):
+        folder = tmp_path / "laliga" / str(year)
+        folder.mkdir(parents=True)
+        (folder / "league_result.csv").write_text(
+            "source_game_id,played_at,home_team_id,away_team_id,home_name,away_name,home_points,away_points\n"
+            f"g{year},{year}-10-01 21:00:00,1,2,Uno,Dos,80,70\n",
+            "utf-8",
+        )
+    seen: list[set[str]] = []
+
+    def fake_model(rows: list[dict[str, Any]], _: object) -> list[dict[str, Any]]:
+        seen.append({r["source_game_id"] for r in rows})
+        return []
+
+    monkeypatch.setattr("pipeline.league_tables.model", fake_model)
+    ep.league_tables(ep.League("laliga", "ARG", "arg-liga-nacional", "Liga Nacional", "lnb", tmp_path))
+    assert {"g2018", "g2019", "g2020"} in seen
+    assert max(map(len, seen)) == MAX_SEASONS

@@ -91,7 +91,7 @@ export function TeamChooser({ countries }: { countries: readonly Country[] }) {
         <Tile
           key={t.slug}
           name={t.name}
-          meta="Temporada 2026-27"
+          meta={k.name}
           href={`/elegir?pais=${c.slug}&categoria=${k.slug}&equipo=${t.slug}`}
           available={t.available}
         />

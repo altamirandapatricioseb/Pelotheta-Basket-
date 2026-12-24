@@ -36,7 +36,7 @@ Estados: **igual** · **adaptado** (misma función, con lo propio del básquet) 
 | Tarea | Fútbol | Básquet | Estado |
 |---|---|---|---|
 | Corrida programada | `update.yml` | `update.yml` y `export.yml` (cada noche, todas las ligas) | igual |
-| Temporadas pasadas | `backfill.yml` diario | `historia.yml` a mano; conserva la cobertura de las demás ligas | adaptado |
+| Temporadas pasadas | `backfill.yml` diario | `backfill.yml` diario: Brasil desde 2008, Uruguay desde 2010, Venezuela desde 2024, Wikipedia desde 2010 | igual |
 | Archivo, respaldo, mantener viva la base | Sí | Sí | igual |
 | Cuotas y salud, con issue al fallar | Sí | Sí | igual |
 | CI, CodeQL, seguridad semanal | Sí | Sí | igual |

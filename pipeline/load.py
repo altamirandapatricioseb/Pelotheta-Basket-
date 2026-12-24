@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 
 from pipeline import charts, situations
-from pipeline.season import PROCESSED, read
+from pipeline.season import PROCESSED, SEASON_LABEL, read
 from sources.lnb import BOCA_TEAM_ID, SOURCE
 from sources.wikipedia import POSITION_ES
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 SUPABASE_URL_RE = re.compile(r"^https://[a-z0-9]{1,40}\.supabase\.co/?$")
 TIMEOUT_SECONDS = 120.0
-COMPETITION = {"code": "lnb", "name_es": "Liga Nacional de Básquet", "season": "2026-27"}
+COMPETITION = {"code": "lnb", "name_es": "Liga Nacional de Básquet", "season": SEASON_LABEL}
 # Estadísticas que dependen de un modelo o de un supuesto: la web las marca como estimadas.
 ESTIMATED = frozenset({
     "elo", "elo_win_prob", "brier", "brier_mean", "pyth_wins", "possessions_on", "ortg_on", "drtg_on",

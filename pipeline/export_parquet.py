@@ -39,6 +39,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from pipeline import league_tables as lt
+from pipeline.match_predictor import MAX_SEASONS
 
 SCHEMA_VERSION = 1
 ROOT = Path(__file__).resolve().parent.parent
@@ -454,11 +455,6 @@ def league_tables(league: League) -> tuple[dict[int, dict[str, list[dict[str, An
             season = season_by_game.get(row.get("source_game_id"))
             if season is not None:
                 out[season][name].append(row)
-    # El predictor aprende de las temporadas anteriores: se calcula una vez y después se parte.
-    predicted: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    season_by_id = {str(k): v for k, v in season_by_game.items()}
-    for row in lt.predictions(raw["league_result"], slug):
-        predicted[season_by_id[row["source_game_id"]]].append(row)
     for season, tables in out.items():
         games, box, lines = official_teams(tables)
         matches = lt.team_match(tables["league_result"], games, box, tables["game_period_score"], slug)
@@ -475,10 +471,16 @@ def league_tables(league: League) -> tuple[dict[int, dict[str, list[dict[str, An
         tables["league_player_season"] = players
         tables["league_team_match"] = matches
         tables["team_strength"] = lt.team_strength(matches)
-        tables["league_prediction"] = predicted[season]
-        tables["league_model"] = lt.model(
-            [r for r in raw["league_result"] if season_by_game[r["source_game_id"]] <= season], slug
-        )
+        # El predictor aprende de las últimas temporadas, tantas como el de Boca: con todo el historial
+        # el costo crece al cuadrado y la exportación tarda horas.
+        recent = [
+            r
+            for r in raw["league_result"]
+            if season - MAX_SEASONS < season_by_game[r["source_game_id"]] <= season
+        ]
+        own = {str(r["source_game_id"]) for r in tables["league_result"]}
+        tables["league_prediction"] = [p for p in lt.predictions(recent, slug) if p["source_game_id"] in own]
+        tables["league_model"] = lt.model(recent, slug)
         tables["league_similarity"] = lt.similarity(
             [{**p, "totals": totals[(p["team_uid"], p["player_id"])]} for p in players]
         )

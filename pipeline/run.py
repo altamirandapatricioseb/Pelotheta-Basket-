@@ -40,7 +40,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PROCESSED_DIR = ROOT / "data" / "processed"
 QUARANTINE_DIR = ROOT / "data" / "quarantine"
 LAST_RUN_PATH = ROOT / "data" / "last_run.json"
-SEASON_START = date(2026, 9, 1)  # temporada 2026-27 de la LNB; el fixture devuelve vacío antes del inicio
 
 BOX_SOURCES = {nbb.CODE: nbb, chile.CODE: chile}  # fetch_season + fetch_match
 CALENDAR_YEAR = {"spb", chile.CODE, *wikipedia_leagues.LEAGUES}  # temporada de enero a diciembre
@@ -66,7 +65,7 @@ def season_window(season_year: int) -> tuple[date, date]:
 
 
 def current_year(league: str, today: date) -> int:
-    return today.year if league in CALENDAR_YEAR else SEASON_START.year
+    return today.year if league in CALENDAR_YEAR else season.current_season(today)
 
 
 def check_season(season_year: int, league: str, today: date) -> None:
@@ -226,6 +225,8 @@ def run(
         else:
             fixture = lnb.fetch_fixture(client, start, end, league)
         played = [g for g in fixture if g.is_played]
+        if not played and not past:  # recién empieza la temporada: no se pisa lo que ya había con nada
+            raise SystemExit(f"{league}: todavía no hay partidos jugados; queda lo publicado")
         # Resultados de toda la liga: alimentan tabla, pitagórico, Elo y SRS sin pedir más páginas.
         tables["league_result"] = [result_row(g) for g in played]
         games = [g for g in played if whole_league or g.is_boca]
@@ -349,7 +350,8 @@ def main() -> None:
         help="laliga: Liga Nacional; laligaargentina: Liga Argentina; lub: Uruguay; spb: Venezuela",
     )  # fmt: skip
     args = parser.parse_args()
-    start, end = SEASON_START, date.today()
+    end = date.today()
+    start = date(season.current_season(end), 9, 1)  # el fixture devuelve vacío antes del inicio
     if args.temporada is not None:
         try:
             check_season(args.temporada, args.delegacion, end)

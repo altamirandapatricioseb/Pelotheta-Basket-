@@ -76,6 +76,6 @@ export function groupMatches(rows: readonly TeamMatchRow[], view: TeamView): Mat
     case 'competicion':
       return groupBy(rows, (r) => [r.competitionCode, r.competitionName]);
     case 'acumulada':
-      return rows.length ? [{ key: 'todas', label: 'Temporada 2026-27', rows: [...rows] }] : [];
+      return rows.length ? [{ key: 'todas', label: 'Toda la temporada', rows: [...rows] }] : [];
   }
 }

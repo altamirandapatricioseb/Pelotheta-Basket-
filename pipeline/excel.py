@@ -36,13 +36,15 @@ from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell
 from xlsxwriter.workbook import Workbook
 from xlsxwriter.worksheet import Worksheet
 
+from pipeline.season import SEASON_LABEL
+
 TIMEOUT = 60
 PAGE = 1000
 BUCKET = "exports"
 FILE_NAME = "pelotheta-basquet.xlsx"
 SYSTEM = "Pelotheta Θ"
 FONT = "Montserrat"
-SCOPE = "Liga Nacional 2026-27"
+SCOPE = f"Liga Nacional {SEASON_LABEL}"
 # Paleta de la web (web/app/globals.css, la misma de fútbol): verde principal, violeta secundario,
 # rojo solo para lo negativo, azul y amarillo.
 GREEN, GREEN_DARK, VIOLET, RED, BLUE, YELLOW = (
