@@ -53,8 +53,8 @@ strict = true
 python_version = "3.13"
 
 [[tool.mypy.overrides]]
-# Sin tipos (xlsxwriter, pyarrow, openpyxl) o instalados solo en su workflow (mistune, pyrage).
-module = ["xlsxwriter", "xlsxwriter.*", "pyarrow", "pyarrow.*", "openpyxl", "openpyxl.*", "mistune", "pyrage"]
+# Sin tipos (xlsxwriter, pyarrow, openpyxl, defusedxml) o instalados solo en su workflow (mistune, pyrage).
+module = ["xlsxwriter", "xlsxwriter.*", "pyarrow", "pyarrow.*", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*", "mistune", "pyrage"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
