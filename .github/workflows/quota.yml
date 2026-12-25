@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      id-token: write  # permiso temporal de Hugging Face (Trusted Publishers), sin clave guardada
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
@@ -29,10 +30,9 @@ jobs:
         id: quota
         run: |
           set +e
-          uv run python scripts/quota.py | tee quota.txt
+          uv run python -m scripts.quota | tee quota.txt
           echo "alarm=$([ "${PIPESTATUS[0]}" = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ secrets.HF_DATASET_REPO }}
           HF_PRIVATE_DATASET_REPO: ${{ secrets.HF_PRIVATE_DATASET_REPO }}
       - name: Abrir o comentar el issue

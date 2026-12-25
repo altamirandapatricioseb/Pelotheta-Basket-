@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -226,3 +227,12 @@ def test_predictor_usa_solo_las_ultimas_temporadas(monkeypatch: pytest.MonkeyPat
     ep.league_tables(ep.League("laliga", "ARG", "arg-liga-nacional", "Liga Nacional", "lnb", tmp_path))
     assert {"g2018", "g2019", "g2020"} in seen
     assert max(map(len, seen)) == MAX_SEASONS
+
+
+def test_en_actions_el_permiso_es_de_cada_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HF_OIDC_RESOURCE", "")
+    monkeypatch.setattr("huggingface_hub.get_token", lambda: os.environ["HF_OIDC_RESOURCE"])
+    assert ep.hub_token("a/b") == ""  # fuera de Actions no pide permiso temporal
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://x.test")
+    assert ep.hub_token("a/publico") == "datasets/a/publico"
+    assert ep.hub_token("a/privado") == "datasets/a/privado"

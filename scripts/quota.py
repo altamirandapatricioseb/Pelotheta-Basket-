@@ -15,6 +15,8 @@ import os
 import sys
 from collections.abc import Iterable
 
+from pipeline.export_parquet import hub_token
+
 HF_PRIVATE_LIMIT = 100 * 1024**3
 WARN_AT = 0.8
 
@@ -33,18 +35,20 @@ def repo_size(sizes: Iterable[int | None]) -> int:
     return sum(s or 0 for s in sizes)
 
 
-def hf_size(repo: str, token: str) -> int | None:
+def hf_size(repo: str) -> int | None:
     from huggingface_hub import HfApi
 
+    token = hub_token(repo) if repo else None
+    if not token:
+        return None
     info = HfApi(token=token).dataset_info(repo, files_metadata=True)
     return repo_size(f.size for f in info.siblings or [])
 
 
 def main() -> int:
-    token = os.environ.get("HF_TOKEN", "")
     public, private = os.environ.get("HF_DATASET_REPO", ""), os.environ.get("HF_PRIVATE_DATASET_REPO", "")
-    private_size = hf_size(private, token) if private and token else None
-    public_size = hf_size(public, token) if public and token else None
+    private_size = hf_size(private)
+    public_size = hf_size(public)
     lines = [
         check("Hugging Face (dataset privado)", private_size, HF_PRIVATE_LIMIT),
         check("Hugging Face (dataset público)", public_size, None),

@@ -611,43 +611,54 @@ def keep_coverage(folder: Path, previous: list[dict[str, Any]]) -> None:
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
 
 
-def published_coverage(repo: str, token: str | None) -> list[dict[str, Any]]:
+def hub_token(repo: str) -> str | None:
+    """Permiso para un dataset. En GitHub Actions, uno temporal (una hora, solo ese dataset) por «Trusted
+    Publishers» de Hugging Face: no hay clave guardada. Fuera de Actions, el login local, si hay."""
+    from huggingface_hub import get_token
+
+    if os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
+        os.environ["HF_OIDC_RESOURCE"] = f"datasets/{repo}"
+    return get_token()
+
+
+def published_coverage(repo: str) -> list[dict[str, Any]]:
     from huggingface_hub import hf_hub_download
     from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
     try:
-        path = hf_hub_download(repo, COVERAGE, repo_type="dataset", token=token)
+        path = hf_hub_download(repo, COVERAGE, repo_type="dataset", token=hub_token(repo))
     except (EntryNotFoundError, RepositoryNotFoundError):
         return []
     rows: list[dict[str, Any]] = pq.ParquetFile(path).read().to_pylist()
     return rows
 
 
-def published_manifest(repo: str, token: str | None) -> dict[str, Any] | None:
+def published_manifest(repo: str) -> dict[str, Any] | None:
     from huggingface_hub import hf_hub_download
     from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
     try:
-        path = hf_hub_download(repo, "manifest.json", repo_type="dataset", token=token)
+        path = hf_hub_download(repo, "manifest.json", repo_type="dataset", token=hub_token(repo))
     except (EntryNotFoundError, RepositoryNotFoundError):
         return None
     manifest: dict[str, Any] = json.loads(Path(path).read_text("utf-8"))
     return manifest
 
 
-def push(out: Path, public_repo: str, private_repo: str | None, token: str) -> None:
+def push(out: Path, public_repo: str, private_repo: str | None) -> None:
     from huggingface_hub import HfApi
 
-    api = HfApi(token=token)
     message = f"Exportación schema_version {SCHEMA_VERSION}"
     if private_repo:  # el crudo nunca va a un repo público
+        api = HfApi(token=hub_token(private_repo))
         if not api.repo_info(private_repo, repo_type="dataset").private:
             raise SystemExit(f"{private_repo} no es privado: no se sube el crudo restringido")
-        keep_published(out / "privado", published_manifest(private_repo, token))
+        keep_published(out / "privado", published_manifest(private_repo))
         api.upload_folder(repo_id=private_repo, repo_type="dataset", folder_path=out / "privado",
                           commit_message=message)  # fmt: skip
-    keep_coverage(out / "publico", published_coverage(public_repo, token))
-    keep_published(out / "publico", published_manifest(public_repo, token))
+    keep_coverage(out / "publico", published_coverage(public_repo))
+    keep_published(out / "publico", published_manifest(public_repo))
+    api = HfApi(token=hub_token(public_repo))
     api.upload_folder(repo_id=public_repo, repo_type="dataset", folder_path=out / "publico",
                       commit_message=message)  # fmt: skip
 
@@ -655,19 +666,17 @@ def push(out: Path, public_repo: str, private_repo: str | None, token: str) -> N
 def main() -> None:
     parser = argparse.ArgumentParser(description="Exportación a Parquet (Pelotheta Θ básquet)")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument(
-        "--push", action="store_true", help="subir a Hugging Face (HF_TOKEN, HF_DATASET_REPO)"
-    )
+    parser.add_argument("--push", action="store_true", help="subir a Hugging Face (HF_DATASET_REPO)")
     args = parser.parse_args()
     manifests = export(args.out)
     for visibility, manifest in manifests.items():
         files = manifest["archivos"]
         print(f"{visibility}: {len(files)} archivos, {sum(f['bytes'] for f in files) / 1024:,.0f} KB")
     if args.push:
-        token, public = os.environ.get("HF_TOKEN", ""), os.environ.get("HF_DATASET_REPO", "")
-        if not token or not public:
-            raise SystemExit("faltan HF_TOKEN y HF_DATASET_REPO")
-        push(args.out, public, os.environ.get("HF_PRIVATE_DATASET_REPO") or None, token)
+        public = os.environ.get("HF_DATASET_REPO", "")
+        if not public:
+            raise SystemExit("falta HF_DATASET_REPO")
+        push(args.out, public, os.environ.get("HF_PRIVATE_DATASET_REPO") or None)
 
 
 if __name__ == "__main__":

@@ -78,10 +78,10 @@ def main() -> None:
     parser.add_argument("--push", action="store_true", help="subir a Hugging Face")
     parser.add_argument("--minutos", type=float, default=200)
     args = parser.parse_args()
-    token, public = os.environ.get("HF_TOKEN", ""), os.environ.get("HF_DATASET_REPO", "")
-    if args.push and not (token and public):
-        raise SystemExit("faltan HF_TOKEN y HF_DATASET_REPO")
-    manifest = ex.published_manifest(public, token) if public else None
+    public = os.environ.get("HF_DATASET_REPO", "")
+    if args.push and not public:
+        raise SystemExit("falta HF_DATASET_REPO")
+    manifest = ex.published_manifest(public) if public else None
     jobs = pending(done(manifest), date.today())
     print(f"Faltan {len(jobs)} temporadas.")
     if not collect(jobs, args.minutos):
@@ -89,7 +89,7 @@ def main() -> None:
         return
     ex.export(args.out)
     if args.push:
-        ex.push(args.out, public, os.environ.get("HF_PRIVATE_DATASET_REPO") or None, token)
+        ex.push(args.out, public, os.environ.get("HF_PRIVATE_DATASET_REPO") or None)
 
 
 if __name__ == "__main__":

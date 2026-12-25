@@ -1,7 +1,8 @@
 # Exportación a Parquet y subida a Hugging Face (escala Conmebol, docs/plan-escala-conmebol.md).
 # Corre sola todas las noches y a mano. Baja los partidos de cada liga (la caché de la corrida anterior
-# evita volver a pedir los ya jugados), arma los Parquet y los sube. Necesita HF_TOKEN y HF_DATASET_REPO
-# en GitHub Secrets; HF_PRIVATE_DATASET_REPO (opcional) recibe el crudo y tiene que ser privado.
+# evita volver a pedir los ya jugados), arma los Parquet y los sube. Entra a Hugging Face por «Trusted
+# Publishers», sin clave guardada. Necesita HF_DATASET_REPO en GitHub Secrets; HF_PRIVATE_DATASET_REPO
+# (opcional) recibe el crudo y tiene que ser privado.
 # Si falla, abre un issue «exportacion» (o lo comenta).
 name: Exportar Parquet
 
@@ -24,6 +25,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      id-token: write  # permiso temporal de Hugging Face (Trusted Publishers), sin clave guardada
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
@@ -65,7 +67,6 @@ jobs:
       - name: Exportar y subir
         run: uv run python -m pipeline.export_parquet --out "$RUNNER_TEMP/parquet" --push
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ secrets.HF_DATASET_REPO }}
           HF_PRIVATE_DATASET_REPO: ${{ secrets.HF_PRIVATE_DATASET_REPO }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
