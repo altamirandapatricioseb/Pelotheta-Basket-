@@ -205,6 +205,8 @@ def test_equipo_con_colspan_abarca_la_posicion() -> None:
 
 
 def test_fila_con_columnas_corridas_no_entra() -> None:
-    """«Posiciones finales» de la Liga Nacional 2018, 2020 y 2021: el «equipo» era un número."""
-    corrida = "{|\n! Equipo !! PJ !! PG !! PP\n|-\n| 86 || 34 || 18 || 4396\n|-\n| Boca || 38 || 23 || 15\n|}"
-    assert [r["team_name"] for r in wl.parse_standings(corrida)] == ["Boca"]
+    """«Posiciones finales» de la Liga Nacional (2013, 2018, 2020, 2021): el «equipo» eran puntos."""
+    mala = "|-\n| {} || 34 || 18 || 4396\n"
+    filas = "".join(mala.format(equipo) for equipo in ("86", "100.0", "14-4"))
+    tabla = "{|\n! Equipo !! PJ !! PG !! PP\n" + filas + "|-\n| Boca || 38 || 23 || 15\n|}"
+    assert [r["team_name"] for r in wl.parse_standings(tabla)] == ["Boca"]
