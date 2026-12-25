@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write  # crear el release
+      id-token: write  # permiso temporal de Hugging Face (Trusted Publishers), sin clave guardada
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
@@ -41,7 +42,6 @@ jobs:
         run: echo "year=${INPUT:-$(uv run python -c 'from datetime import date; from pipeline.export_parquet import season_of; print(season_of(date.today().isoformat()) - 1)')}" >> "$GITHUB_OUTPUT"
       - name: Armar y subir a Internet Archive
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ secrets.HF_DATASET_REPO }}
           HF_PRIVATE_DATASET_REPO: ${{ secrets.HF_PRIVATE_DATASET_REPO }}
           IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}

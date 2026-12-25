@@ -25,7 +25,7 @@ from urllib.parse import quote
 
 import httpx
 
-from pipeline.export_parquet import season_of
+from pipeline.export_parquet import hub_token, season_of
 from scripts.backup import RECIPIENT, encrypt
 
 IA_S3 = "https://s3.us.archive.org"
@@ -95,25 +95,25 @@ def ia_upload(path: Path, season: int, source: str, access: str, secret: str) ->
     return f"https://archive.org/details/{item_id(season)}"
 
 
-def download(repo: str, season: int, folder: Path, token: str | None) -> None:
+def download(repo: str, season: int, folder: Path) -> None:
     from huggingface_hub import snapshot_download
 
     snapshot_download(
-        repo, repo_type="dataset", local_dir=folder, allow_patterns=patterns(season), token=token
+        repo, repo_type="dataset", local_dir=folder, allow_patterns=patterns(season), token=hub_token(repo)
     )
 
 
-def build(out: Path, season: int, public: str, private: str | None, token: str | None) -> list[Path]:
+def build(out: Path, season: int, public: str, private: str | None) -> list[Path]:
     """Arma los archivos del release: el .tar público y, si hay dataset privado, el suyo cifrado."""
     out.mkdir(parents=True, exist_ok=True)
-    download(public, season, out / "publico", token)
+    download(public, season, out / "publico")
     if not any((out / "publico").rglob(f"temporada={season}")):
         raise SystemExit(f"{public} no tiene archivos de la temporada {season}.")
     tar = out / f"{item_id(season)}.tar"
     pack(out / "publico", tar)
     files = [tar]
     if private:
-        download(private, season, out / "privado", token)
+        download(private, season, out / "privado")
         raw = out / f"{item_id(season)}-privado.tar"
         pack(out / "privado", raw)
         # shortcut: cifra en memoria; alcanza mientras el privado de una temporada pese < 1 GB.
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     private = os.environ.get("HF_PRIVATE_DATASET_REPO", "").strip() or None
     access, secret = os.environ.get("IA_ACCESS_KEY", "").strip(), os.environ.get("IA_SECRET_KEY", "").strip()
 
-    files = build(args.out, season, public, private, os.environ.get("HF_TOKEN") or None)
+    files = build(args.out, season, public, private)
     for path in files:
         print(f"{path.name}: {path.stat().st_size // 1024} KB")
     if not (access and secret):

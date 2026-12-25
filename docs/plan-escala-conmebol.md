@@ -41,6 +41,6 @@ Fuera de alcance por sus términos: Sofascore y FIBA.basketball (no se redistrib
 ## Lo que tiene que hacer el dueño
 
 1. En Hugging Face, org `pelotheta`: crear `pelotheta-basket` (público) y `pelotheta-basket-privado` (privado).
-2. Al token fino de Hugging Face, darle escritura sobre esos dos datasets.
-3. En GitHub, `Settings → Secrets → Actions` del repo: `HF_TOKEN`, `HF_DATASET_REPO` (`pelotheta/pelotheta-basket`), `HF_PRIVATE_DATASET_REPO` (`pelotheta/pelotheta-basket-privado`) y, para el respaldo, `IA_ACCESS_KEY` e `IA_SECRET_KEY`.
+2. En `Settings → Trusted Publishers` de cada dataset, autorizar a GitHub Actions: repositorio `altamirandapatricioseb/Pelotheta-Basket-`, rama `main` (hecho). No hace falta ninguna clave de Hugging Face.
+3. En GitHub, `Settings → Secrets → Actions` del repo: `HF_DATASET_REPO` (`pelotheta/pelotheta-basket`), `HF_PRIVATE_DATASET_REPO` (`pelotheta/pelotheta-basket-privado`) y, para el respaldo, `IA_ACCESS_KEY` e `IA_SECRET_KEY`.
 4. Hacer push de la rama `feat/escala-conmebol`, mergear y correr a mano «Exportar Parquet» desde Actions.
