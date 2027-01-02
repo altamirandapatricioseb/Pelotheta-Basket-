@@ -278,7 +278,8 @@ function Boxes({ rows, format }: { rows: { label: string; summary: Summary }[]; 
 
 function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe)
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
       <table className="scout-heat scout-table">
         <thead>
           <tr>
@@ -507,7 +508,7 @@ function Body({ a }: { a: Analysis }) {
                     title={`Residuo estandarizado ${f2(z)}`}
                   >
                     {a.table[i]?.[j] ?? 0}
-                    <span className="block text-xs text-muted">{f2(a.expected[i]?.[j] ?? 0)}</span>
+                    <span className="block text-xs">{f2(a.expected[i]?.[j] ?? 0)}</span>
                   </td>
                 );
               })}

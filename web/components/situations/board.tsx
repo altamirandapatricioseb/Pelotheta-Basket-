@@ -85,7 +85,7 @@ export function SituationsBoard({
   );
   const frames = useMemo(() => {
     if (sort !== 'categoria') {
-      return [{ id: sort, name: sort === 'destacados' ? 'Destacados' : 'Por tamaño de muestra', cards: visible }];
+      return [{ id: 'todas', name: sort === 'destacados' ? 'Destacados' : 'Por tamaño de muestra', cards: visible }];
     }
     return Object.keys(CATEGORY_NAMES)
       .map((id) => ({ id, name: CATEGORY_NAMES[id] ?? id, cards: visible.filter((c) => c.category === id) }))

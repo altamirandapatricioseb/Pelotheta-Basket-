@@ -119,6 +119,11 @@ def test_fixture_toma_la_temporada_en_curso_y_solo_lo_terminado() -> None:
     assert game.home_team_id == int(fiba_livestats.stable_id("LARRAÑAGA"))  # el mismo id que el box score
 
 
+def test_fixture_saltea_el_terminado_sin_resultado() -> None:
+    html = _SCHEDULE.replace(">78<", "><").replace(">80<", "><")
+    assert fiba_livestats.parse_schedule(html, "lub") == []
+
+
 def test_suplementario_es_el_periodo_5_y_las_jugadas_van_por_reloj() -> None:
     def play(clock: str, period: int, kind: str) -> dict[str, object]:
         return {

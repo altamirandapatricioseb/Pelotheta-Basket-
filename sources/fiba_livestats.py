@@ -304,6 +304,8 @@ def parse_schedule(html: str, league: str) -> list[FixtureGame]:
         when = row.select_one(".match-time span")
         if not game_id.isdigit() or len(names) != 2 or len(scores) < 2 or when is None:
             raise ParseError(f"fixture: fila ilegible {game_id!r}")
+        if not any(scores[:2]):  # «terminado» sin resultado (Trouville-Atenas, LUB 2013): no hay dato
+            continue
         home, away = names
         games.append(
             FixtureGame(

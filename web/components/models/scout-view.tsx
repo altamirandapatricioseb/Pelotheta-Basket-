@@ -110,7 +110,8 @@ function DepthMatrix({ needs }: { needs: Need[] }) {
   const byGroup = new Map(needs.map((n) => [n.group, n]));
   const maxMinutes = Math.max(1, ...needs.flatMap((n) => n.players.map((p) => p.minutes)));
   return (
-    <div className="overflow-x-auto">
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe)
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
       <table className="scout-matrix">
         <caption className="sr-only">Plantel por zona y franja de edad</caption>
         <thead>
@@ -207,7 +208,8 @@ function NeedCard({ need, unit }: { need: Need; unit: PriceUnit }) {
           ) : null}
         </div>
       ) : null}
-      <div className="overflow-x-auto">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe) */}
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla (se desplaza de costado)">
         <table className="scout-heat">
           <caption className="sr-only">
             Percentil de cada jugador de la zona en sus estadísticas, {REF_TEXT[need.reference]}

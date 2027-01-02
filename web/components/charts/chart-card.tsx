@@ -204,7 +204,8 @@ export function ChartCard({
           </span>
         </p>
       ) : showTable && table ? (
-        <div className="max-h-72 overflow-auto">
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe)
+        <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label={`Tabla de ${title}`}>
           <ChartDataTable table={table} title={title} />
         </div>
       ) : near ? (
