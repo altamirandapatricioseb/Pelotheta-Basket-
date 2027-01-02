@@ -406,6 +406,7 @@ h3 {
 }
 .data-table tbody tr[aria-selected='true'] > * {
   background: var(--color-row-selected);
+  color: var(--color-text); /* el verde de .row-link no llega a AA sobre este fondo */
 }
 .data-table tbody tr[aria-selected='true'] > :first-child {
   box-shadow: inset 3px 0 0 var(--color-brand);

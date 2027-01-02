@@ -239,7 +239,14 @@ export function ScoutReportView({
           </p>
         ) : null}
         {categories.map((c) => (
-          <div key={c} className="overflow-x-auto">
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable con nombre (axe)
+          <div
+            key={c}
+            className="overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Tabla (se desplaza de costado)"
+          >
             <h3 className="mb-1 text-sm font-bold">{c.charAt(0).toUpperCase() + c.slice(1)}</h3>
             <table className="scout-heat scout-table">
               <thead>
