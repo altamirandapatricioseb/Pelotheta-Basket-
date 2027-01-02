@@ -191,7 +191,8 @@ def _standing(values: Mapping[str, str | None], rank: int, group: str | None) ->
     """Fila con las claves del contrato (más `grupo`); None si no trae equipo, ganados y perdidos."""
     n = {key: _number(values.get(key)) for key in COLUMNS if key != "team_name"}
     name = values.get("team_name")
-    if not name or n["pg"] is None or n["pp"] is None:
+    # Un «equipo» sin letras («86», «100.0», «14-4»): columnas corridas, ningún dato de la fila vale.
+    if not re.search(r"[^\W\d_]", name or "") or n["pg"] is None or n["pp"] is None:
         return None
     pj = n["pj"] if n["pj"] is not None else n["pg"] + n["pp"]
     if n["dif"] is None and n["pf"] is not None and n["pc"] is not None:
